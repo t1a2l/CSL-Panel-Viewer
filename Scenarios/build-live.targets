@@ -1,0 +1,10 @@
+<Project>
+  <!-- Used by build-live.cmd. The version information that the GitInfo package writes into a mod needs a second package. When that one is not
+       there the generated file does not compile; nothing in the view needs it, so then it is left out. -->
+  <Target Name="ViewerSkipGitInfo" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <ViewerHasConstants Include="@(Analyzer)" Condition="'%(Filename)' == 'ThisAssembly.Constants' Or '%(Filename)' == 'ThisAssembly.Constants.CodeAnalysis'" />
+      <Analyzer Remove="@(Analyzer)" Condition="'@(ViewerHasConstants)' == '' And '%(Filename)' == 'GitInfo.CodeAnalysis'" />
+    </ItemGroup>
+  </Target>
+</Project>

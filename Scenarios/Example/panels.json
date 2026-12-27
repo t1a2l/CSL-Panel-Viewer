@@ -1,0 +1,22 @@
+{
+    "title": "Example mod",
+    "modProject": "../ExampleMod/ExampleMod.csproj",
+    "modDll": "ExampleMod.dll",
+    "extraDlls": [],
+    "panels": [
+        {
+            "title": "Storage panel",
+            "fixedArgs": "panel=storage",
+            "fields": [
+                { "key": "name", "label": "Building name", "example": "My warehouse", "hint": "" },
+                { "key": "fill", "label": "Stock %", "example": "65", "hint": "0 to 100" },
+                { "key": "trucks", "label": "Trucks", "example": "12", "hint": "" }
+            ]
+        },
+        {
+            "title": "Color panel",
+            "fixedArgs": "class=ExampleMod.ColorPanel",
+            "fields": []
+        }
+    ]
+}

@@ -1,0 +1,32 @@
+# Visual Studio and .NET
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.log
+
+# Files of the game. Every user reads them from their own copy: never commit these.
+/GameUI/
+/Assets/Plugins/CSL/
+/Assets/Plugins/CSL.meta
+/Assets/Resources/Fonts/
+/Assets/Resources/Fonts.meta
+ColossalManaged.dll
+ICities.dll
+Assembly-CSharp.dll
+UnityEngine.dll
+
+# Built by the tool
+/Viewer/
+/Scenarios/live/
+/CSL Panel Viewer.exe
+/HarnessApiDump.txt
+
+# Unity
+/Library/
+/Temp/
+/Assets/Viewer.unity*
+/Assembly-CSharp*.csproj
+/CSL-Panel-Viewer.sln
+/CSL-Panel-Viewer.userprefs
