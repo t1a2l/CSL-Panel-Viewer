@@ -6,6 +6,10 @@ Save a code file and the panel is built and opened again a few seconds later. Th
 The panels are the game's and your mod's real ones, with their own code. The city around them is made up, so use it for
 layout, texts, colors and values. How a mod behaves in a running city still has to be tested in the game.
 
+## Download
+
+Get the zip from the [latest release](https://github.com/t1a2l/CSL-Panel-Viewer/releases/latest). Take `CSL-Panel-Viewer-....zip` there, not "Source code", which has no viewer in it.
+
 ## What you need
 
 - Windows and your own copy of the game
@@ -107,7 +111,7 @@ the game. When that is not in Steam's default folder, start the program once and
 
 | Project | What it is |
 | --- | --- |
-| `Tools/Launcher` | the window of the program. Set it as the startup project |
+| `Tools/Launcher` | the window of the program. Set it as the startup project. "Build Solution" builds only this one, and the program builds the others when it needs them |
 | `Tools/PanelReader` | reads the panels, sprites, settings and the sample road from the game |
 | `Tools/ViewerCode` | the code of the viewer, to edit and check it. Unity makes the viewer itself |
 | `Scenarios/Game` | the sample city and the game's panels |

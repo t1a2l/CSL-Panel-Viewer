@@ -4,6 +4,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <RollForward>LatestMajor</RollForward>
+    <Version>1.0.0</Version>
     <AssemblyName>CSL Panel Viewer</AssemblyName>
     <RootNamespace>CSLPanelViewer</RootNamespace>
     <Nullable>disable</Nullable>
