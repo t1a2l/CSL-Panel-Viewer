@@ -121,7 +121,10 @@ The program also needs the built viewer in a folder `Viewer` next to the solutio
 with Unity 5.6.7f1, the version of the game:
 
 1. Copy `ColossalManaged.dll` and `ICities.dll` from the game's `Cities_Data/Managed` to `Assets/Plugins/CSL`.
+   For the game's font, also copy the two files of `GameUI/fonts` to `Assets/Resources/Fonts`. You find them in a folder where the packaged program has run.
 2. Run `Unity.exe -batchmode -quit -projectPath <this folder> -executeMethod CSLHarness.HarnessBuild.Run -cslBuild <this folder>/Viewer`
+
+`Tools/make-package.ps1 -Version 1.0.0` makes the zip for a release, without any files of the game.
 
 Files of the game (`GameUI`, `Scenarios/live`, `Viewer`, the DLLs above) are in `.gitignore`. Never commit them.
 
@@ -140,6 +143,6 @@ Files of the game (`GameUI`, `Scenarios/live`, `Viewer`, the DLLs above) are in 
 - The city is made up. Pictures of buildings are empty, and buttons that start something big (a new game, saving, loading, the policies and economy
   windows) only write a line in the errors list.
 - **Before you pass the program on**, use the original zip. After the first start the folder holds files of the game: `GameUI`, `Scenarios/live`,
-  and `ColossalManaged.dll` and `ICities.dll` in `Viewer/Viewer_Data/Managed`.
+  and the library DLLs and fonts in `Viewer/Viewer_Data`.
 
 Harmony is by Andreas Pardeike, in the version of the CitiesHarmony mod by boformer, MIT license. The font is Open Sans by Steve Matteson, Apache License 2.0. The views are drawn with Unity.

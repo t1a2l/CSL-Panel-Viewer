@@ -30,3 +30,6 @@ UnityEngine.dll
 /Assembly-CSharp*.csproj
 /CSL-Panel-Viewer.sln
 /CSL-Panel-Viewer.userprefs
+
+# Made by Tools/make-package.ps1
+/package/

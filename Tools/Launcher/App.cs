@@ -65,15 +65,42 @@ public static class App
 
     public static string GameStamp(string managed) => string.Join("|", new[] { "Assembly-CSharp.dll", "ColossalManaged.dll" }.Select(f => new FileInfo(Path.Combine(managed, f))).Select(f => f.Length + "-" + f.LastWriteTimeUtc.Ticks));
 
+    /// <summary>The package has none of these: they come from the player's own game. Tools/make-package.ps1 has the same list.</summary>
+    static readonly string[] FromGame = ["ColossalManaged.dll", "ICities.dll", "UnityEngine.dll", "UnityEngine.Networking.dll", "UnityEngine.UI.dll", "mscorlib.dll", "System.dll", "System.Core.dll", "System.Xml.dll", "System.Configuration.dll", "System.Security.dll", "Mono.Posix.dll", "Mono.Security.dll"];
+
+    /// <summary>In the package, the viewer's two fonts are empty places of the right size, which begin with their name. The game's own are put there.</summary>
+    static void FillFonts()
+    {
+        string file = Path.Combine(Root, "Viewer", "Viewer_Data", "resources.assets");
+        var data = File.ReadAllBytes(file); bool changed = false;
+        foreach (var name in new[] { "OpenSans-Regular", "OpenSans-Semibold" })
+        {
+            int at = data.AsSpan().IndexOf(Encoding.ASCII.GetBytes("CSL-FONT:" + name + "\n"));
+            if (at < 4) continue;      // filled already, or a viewer that was built without fonts
+            var font = File.ReadAllBytes(Path.Combine(Root, "GameUI", "fonts", name + ".ttf")); int room = BitConverter.ToInt32(data, at - 4);
+            if (font.Length > room) throw new Exception("The font " + name + " of this version of the game does not fit in the viewer.");
+            Array.Clear(data, at, room); font.CopyTo(data, at); changed = true;
+        }
+        if (changed) File.WriteAllBytes(file, data);
+    }
+
     /// <summary>Copies what the program needs out of the player's own game. Returns an error, or null.</summary>
     public static async Task<string> Setup(Settings s, Action<string> say)
     {
         say("Copying the game's UI library...");
-        foreach (var dll in new[] { "ColossalManaged.dll", "ICities.dll" }) File.Copy(Path.Combine(s.managed, dll), Path.Combine(ViewerManaged, dll), true);
+        foreach (var dll in FromGame) File.Copy(Path.Combine(s.managed, dll), Path.Combine(ViewerManaged, dll), true);
+        string from = Path.GetDirectoryName(s.managed), to = Path.GetDirectoryName(ViewerManaged);
+        foreach (var file in Directory.GetFiles(Path.Combine(from, "Mono"), "*", SearchOption.AllDirectories).Append(Path.Combine(from, "Resources", "unity default resources")))
+        {
+            var copy = Path.Combine(to, Path.GetRelativePath(from, file));
+            if (File.Exists(copy)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)); File.Copy(file, copy);
+        }
         WriteProps(s);
         say("Reading the game's panels, sprites and settings. This takes about half a minute, and is only needed once...");
         var (ok, log) = await Run("dotnet", $"run --project \"{Path.Combine(Root, "Tools", "PanelReader")}\" -- --game-ui \"{Path.GetDirectoryName(s.managed)}\" GameUI GameUI\\fonts");
         if (!ok || !File.Exists(PanelList)) return "The game's UI could not be read.\r\n\r\n" + log;
+        FillFonts();
         say("Building the sample city...");
         var error = await BuildGame();
         if (error != null) return error;
