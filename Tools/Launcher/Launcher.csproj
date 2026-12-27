@@ -10,5 +10,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
+    <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>
 </Project>

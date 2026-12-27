@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Platforms>AnyCPU;x64</Platforms>
+  </PropertyGroup>
   <Import Project="..\Shared\Scenario.props" />
   <!-- the program builds the mod itself and passes its folder; in Visual Studio the project next door is used -->
   <ItemGroup Condition="!Exists('$(ModBuild)ExampleMod.dll')">
