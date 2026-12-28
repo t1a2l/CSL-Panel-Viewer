@@ -17,7 +17,7 @@ Push-Location $root
 try { $files = git ls-files Scenarios Tools/PanelReader } finally { Pop-Location }
 foreach ($f in $files) { New-Item -ItemType Directory -Force (Split-Path "$new\$f") | Out-Null; Copy-Item "$root\$f" "$new\$f" }
 
-# the viewer, without what comes from the game (the same list as FromGame in Tools/Launcher/App.cs)
+# the viewer, without what comes from the game (the same list as fromGame in Tools/Launcher/GameSetup.cs)
 $fromGame = 'ColossalManaged.dll', 'ICities.dll', 'UnityEngine.dll', 'UnityEngine.Networking.dll', 'UnityEngine.UI.dll', 'mscorlib.dll', 'System.dll', 'System.Core.dll',
     'System.Xml.dll', 'System.Configuration.dll', 'System.Security.dll', 'Mono.Posix.dll', 'Mono.Security.dll'
 New-Item -ItemType Directory "$new\Viewer" | Out-Null
