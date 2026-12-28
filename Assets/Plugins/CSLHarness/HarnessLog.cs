@@ -25,22 +25,26 @@ namespace CSLHarness
             lock (gate)
             {
                 lines.Add(DateTime.Now.ToString("HH:mm:ss") + "  " + message);
-                if (lines.Count > 400) 
-                { 
-                    lines.RemoveAt(0); 
-                }
+                if (lines.Count > 400) lines.RemoveAt(0);
                 Version++;
             }
         }
 
         public static string[] Snapshot()
         {
-            lock (gate) { return lines.ToArray(); }
+            lock (gate)
+            {
+                return lines.ToArray();
+            }
         }
 
         public static void Clear()
         {
-            lock (gate) { lines.Clear(); Version++; }
+            lock (gate)
+            {
+                lines.Clear();
+                Version++;
+            }
         }
     }
 }

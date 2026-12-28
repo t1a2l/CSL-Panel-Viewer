@@ -34,10 +34,19 @@ namespace CSLHarness
 
         public string Root { get { return Path.Combine(HarnessLive.Root, folder); } }
         public string Output { get { return Path.Combine(HarnessLive.Folder, folder); } }
-        public string ModDll { get { return Path.Combine(Output, "mod/" + (modDll.Length > 0 ? modDll : Path.GetFileNameWithoutExtension(modProject) + ".dll")); } }
+
+        public string ModDll
+        {
+            get { return Path.Combine(Output, "mod/" + (modDll.Length > 0 ? modDll : Path.GetFileNameWithoutExtension(modProject) + ".dll")); }
+        }
+
         public string ModProject { get { return Full(modProject); } }
         public string ScenarioProject { get { return Directory.GetFiles(Root, "*.csproj")[0]; } }
-        public string ScenarioDll { get { return Path.Combine(Output, "scenario/" + Path.GetFileNameWithoutExtension(ScenarioProject) + ".dll"); } }
+
+        public string ScenarioDll
+        {
+            get { return Path.Combine(Output, "scenario/" + Path.GetFileNameWithoutExtension(ScenarioProject) + ".dll"); }
+        }
 
         /// <summary>Paths in panels.json start at the folder of that file, unless they are complete.</summary>
         public string Full(string path) { return (Path.IsPathRooted(path) ? path : Path.Combine(Root, path)).Replace('/', '\\'); }
@@ -50,8 +59,15 @@ namespace CSLHarness
                 string file = Path.Combine(dir, "panels.json");
                 if (!File.Exists(file)) continue;
                 LiveMod mod = new LiveMod();
-                try { JsonUtility.FromJsonOverwrite(File.ReadAllText(file), mod); }
-                catch (Exception e) { Debug.LogError("Cannot read " + file + ": " + e.Message); continue; }
+                try
+                {
+                    JsonUtility.FromJsonOverwrite(File.ReadAllText(file), mod);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError("Cannot read " + file + ": " + e.Message);
+                    continue;
+                }
                 mod.folder = Path.GetFileName(dir);
                 if (mod.title.Length == 0) mod.title = mod.folder;
                 if (mod.panels.Length > 0) all.Add(mod);
@@ -73,8 +89,25 @@ namespace CSLHarness
         private List<LiveMod> mods;
         public List<LiveMod> Mods { get { return mods ?? (mods = LiveMod.FindAll()); } }
 
-        public LiveMod Mod { get { return Mods.Find(delegate (LiveMod m) { return m.folder == mod; }) ?? (Mods.Count > 0 ? Mods[0] : null); } }
-        public LivePanel Panel { get { return Mod == null ? null : Array.Find(Mod.panels, delegate (LivePanel p) { return p.title == panel; }) ?? Mod.panels[0]; } }
+        public LiveMod Mod
+        {
+            get
+            {
+                LiveMod chosen = Mods.Find(delegate (LiveMod m) { return m.folder == mod; });
+                if (chosen != null) return chosen;
+                return Mods.Count > 0 ? Mods[0] : null;
+            }
+        }
+
+        public LivePanel Panel
+        {
+            get
+            {
+                if (Mod == null) return null;
+                return Array.Find(Mod.panels, delegate (LivePanel p) { return p.title == panel; }) ?? Mod.panels[0];
+            }
+        }
+
         public string UiXml { get { return string.IsNullOrEmpty(uiXml) ? HarnessLive.GameUi : uiXml; } }
 
         private string Start(LiveField f) { return Mod.folder + "/" + Panel.title + "/" + f.key + "="; }

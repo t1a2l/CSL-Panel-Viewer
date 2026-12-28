@@ -22,7 +22,9 @@ namespace CSLHarness
             {
                 panels.Add(new LivePanel { title = name.Substring(name.LastIndexOf('.') + 1), fixedArgs = "class=" + name });
             }
-            if (panels.Count == 0) return "No class in this mod is a UIPanel, so there is nothing to open yet. Panels made in another way need their own code, see the Example folder.";
+            if (panels.Count == 0)
+                return "No class in this mod is a UIPanel, so there is nothing to open yet. "
+                    + "Panels made in another way need their own code, see the Example folder.";
 
             string text = File.ReadAllText(project);
             Match assembly = Regex.Match(text, "<AssemblyName>([^<$]+)</AssemblyName>");
@@ -52,7 +54,8 @@ namespace CSLHarness
                 if (file.Contains("\\obj\\") || file.Contains("\\bin\\")) continue;
                 string text = File.ReadAllText(file);
                 Match space = Regex.Match(text, @"^\s*namespace\s+([\w.]+)", RegexOptions.Multiline);
-                foreach (Match m in Regex.Matches(text, @"^[ \t]*((?:(?:public|internal|sealed|abstract|partial)\s+)*)class\s+(\w+)\s*:\s*([\w.]+)", RegexOptions.Multiline))
+                foreach (Match m in Regex.Matches(text,
+                    @"^[ \t]*((?:(?:public|internal|sealed|abstract|partial)\s+)*)class\s+(\w+)\s*:\s*([\w.]+)", RegexOptions.Multiline))
                 {
                     string name = m.Groups[2].Value;
                     if (parents.ContainsKey(name)) continue;

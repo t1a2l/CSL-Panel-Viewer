@@ -1,8 +1,8 @@
 #if CSL_PRESENT
 using System;
 using System.Collections;
-using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using ColossalFramework.UI;
 using ICities;
@@ -15,40 +15,30 @@ namespace CSLHarness
     ///   -cslOut file.png      turns this mode on; where to write the screenshot
     ///   -cslXml ui.xml        exported UI to load
     ///   -cslRole name         which hierarchy of the XML to show (default FactoryPanel)
-    ///   -cslScenario s.dll    runs CSLScenario.Scenario.Run(UIView, Func&lt;string, UIComponent&gt; loadRole, string args)
-    ///                         after the mod is loaded; the last UIComponent it yields is the panel to crop to
+    ///   -cslScenario s.dll    runs a scenario after the mod is loaded, see <see cref="HarnessScenario"/>; its panel is the one to crop to
     ///   -cslScenarioArgs "…"  text handed to the scenario
-    ///   -cslMod mod.dll       mod to load
+    ///   -cslMod, -cslAlsoMod, -cslRun    the mods, see <see cref="ModSession"/>
     ///   -cslLevel             also simulate OnLevelLoaded on the mod
     ///   -cslSettings          also open the mod's options page
     ///   -cslWidth / -cslHeight   screen size (default 1920 x 1080)
     ///   -cslStubs             keep the placeholder game panels visible
-    ///   -cslFull              do not write the cropped close-up of the loaded XML panel
+    ///   -cslFull              do not write the cropped close-up of the loaded panel
     /// Also writes file.txt: every component with its position, size, sprite and text.
     /// </summary>
     public sealed class HarnessBatch : MonoBehaviour
     {
+        private const float CropMargin = 20f;
+
+        private static readonly string[] dumpedProperties = { "backgroundSprite", "spriteName", "normalBgSprite", "normalFgSprite", "text" };
+
         private static RenderTexture target;
 
-        public static bool Active { get { return !string.IsNullOrEmpty(Arg("-cslOut")); } }
+        private UIEnvironment env;
+        private ModHost host;
 
-        public static bool Has(string name)
-        {
-            return Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
-        }
+        public static bool Active { get { return !string.IsNullOrEmpty(CommandLine.Text("-cslOut")); } }
 
-        public static string Arg(string name)
-        {
-            string[] args = Environment.GetCommandLineArgs();
-            int i = Array.IndexOf(args, name);
-            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
-        }
-
-        private static int IntArg(string name, int fallback)
-        {
-            int v;
-            return int.TryParse(Arg(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) && v > 0 ? v : fallback;
-        }
+        public static string OutputPath { get { return Path.GetFullPath(CommandLine.Text("-cslOut")); } }
 
         /// <summary>The off-screen image the UI is drawn into, or null when running normally.</summary>
         public static RenderTexture Target
@@ -58,61 +48,55 @@ namespace CSLHarness
                 if (!Active) return null;
                 if (target == null)
                 {
-                    target = new RenderTexture(IntArg("-cslWidth", 1920), IntArg("-cslHeight", 1080), 24, RenderTextureFormat.ARGB32);
+                    int width = CommandLine.Number("-cslWidth", 1920);
+                    int height = CommandLine.Number("-cslHeight", 1080);
+                    target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
                     target.Create();
                 }
                 return target;
             }
         }
 
-        private UIEnvironment env;
-        private ModHost host;
-        private readonly ExtraMods others = new ExtraMods();
-
-        public static void Begin(GameObject go, UIEnvironment env, ModHost host)
+        public static void Begin(GameObject owner, UIEnvironment env, ModHost host)
         {
-            HarnessBatch b = go.AddComponent<HarnessBatch>();
-            b.env = env;
-            b.host = host;
-            b.StartCoroutine(b.Run());
+            HarnessBatch batch = owner.AddComponent<HarnessBatch>();
+            batch.env = env;
+            batch.host = host;
+            batch.StartCoroutine(batch.Run());
+        }
+
+        /// <summary>Writes a picture without quitting. Used to test the live view unattended.</summary>
+        public static void Capture(UIEnvironment env, UIComponent panel)
+        {
+            WriteImage(env, OutputPath, panel);
         }
 
         private IEnumerator Run()
         {
-            string output = Path.GetFullPath(Arg("-cslOut"));
-            UIComponent root = null;
-            int exit = 0;
+            UIComponent panel = null;
+            bool hasScenario = CommandLine.Text("-cslScenario") != null;
+            int exitCode = 0;
 
-            env.SetStubsVisible(Has("-cslStubs"));
+            env.SetStubsVisible(CommandLine.Has("-cslStubs"));
             yield return null;
 
             try
             {
-                string mod = Arg("-cslMod");
-                if (mod != null)
-                {
-                    if (!host.Load(mod)) exit = 2;
-                    string more = others.Load(env, Arg("-cslAlsoMod")); if (more != null) HarnessLog.Add(more);
-                    if (Has("-cslRun")) HarnessScenario.CityReady = delegate { string error = host.Enable(); if (error != null) HarnessLog.Add(error); host.MakeSettings(); error = others.Enable(); if (error != null) HarnessLog.Add(error); others.MakeSettings(); };
-                    if (Has("-cslRun")) HarnessScenario.LevelReady = delegate { host.SimulateLevelLoaded(LoadMode.LoadGame); others.SimulateLevelLoaded(LoadMode.LoadGame); };
-                    if (Has("-cslLevel")) host.SimulateLevelLoaded(LoadMode.NewGame);
-                    if (Has("-cslSettings")) host.ShowSettings();
-                }
-
-                string xml = Arg("-cslXml");
-                if (xml != null && Arg("-cslScenario") == null) root = UIXmlLoader.Load(env, xml);
+                if (CommandLine.Text("-cslMod") != null && !LoadMod()) exitCode = 2;
+                string xml = CommandLine.Text("-cslXml");
+                if (xml != null && !hasScenario) panel = UIXmlLoader.Load(env, xml);
             }
             catch (Exception e)
             {
                 HarnessLog.Add("Batch load failed: " + e);
-                exit = 2;
+                exitCode = 2;
             }
 
-            if (Arg("-cslScenario") != null)
+            if (hasScenario)
             {
-                yield return StartCoroutine(HarnessScenario.Run(env, Arg("-cslScenario"), Arg("-cslXml"), Arg("-cslScenarioArgs")));
-                root = HarnessScenario.Panel;
-                if (HarnessScenario.Error != null) exit = 4;
+                yield return StartCoroutine(HarnessScenario.RunFromCommandLine(env));
+                panel = HarnessScenario.Panel;
+                if (HarnessScenario.Error != null) exitCode = 4;
             }
 
             // Let the layout settle and the UIView rebuild its mesh.
@@ -121,90 +105,105 @@ namespace CSLHarness
             try
             {
                 env.LogRenderState();
-                WriteImage(output, root);
-                File.WriteAllText(Path.ChangeExtension(output, ".txt"), Dump());
-                HarnessLog.Add("Batch screenshot written to " + output);
+                WriteImage(env, OutputPath, panel);
+                File.WriteAllText(Path.ChangeExtension(OutputPath, ".txt"), DescribeComponents());
+                HarnessLog.Add("Batch screenshot written to " + OutputPath);
             }
             catch (Exception e)
             {
                 HarnessLog.Add("Batch capture failed: " + e);
-                exit = 3;
+                exitCode = 3;
             }
-
-            #if UNITY_EDITOR
-                UnityEditor.EditorApplication.Exit(exit);
-            #else
-                Application.Quit();
-            #endif
+            Quit(exitCode);
         }
 
-        /// <summary>Writes a picture without quitting. Used to test the live view unattended.</summary>
-        public static void Capture(UIEnvironment env, string output, UIComponent root)
+        /// <summary>Only the editor can pass the code on: Application.Quit has no such argument in Unity 5.6.</summary>
+        private static void Quit(int exitCode)
         {
-            HarnessBatch b = env.gameObject.AddComponent<HarnessBatch>();
-            b.env = env;
-            b.WriteImage(output, root);
-            Destroy(b);
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.Exit(exitCode);
+#else
+            Application.Quit();
+#endif
         }
 
-        private void WriteImage(string output, UIComponent root)
+        private bool LoadMod()
         {
-            RenderTexture rt = Target;
+            ModSession mods = new ModSession(env, host, HarnessLog.Add);
+            bool loaded = mods.Load();
+            mods.RunWithScenario(null);
+            if (CommandLine.Has("-cslLevel")) host.SimulateLevelLoaded(LoadMode.NewGame);
+            if (CommandLine.Has("-cslSettings")) host.ShowSettings();
+            return loaded;
+        }
+
+        private static void WriteImage(UIEnvironment env, string output, UIComponent panel)
+        {
             env.UICamera.clearFlags = CameraClearFlags.SolidColor;
             env.UICamera.backgroundColor = env.Backdrop;
             env.UICamera.Render();
 
-            RenderTexture.active = rt;
-            Texture2D shot = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-            shot.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-            shot.Apply();
+            RenderTexture.active = Target;
+            Texture2D picture = new Texture2D(Target.width, Target.height, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, picture.width, picture.height), 0, 0);
+            picture.Apply();
             RenderTexture.active = null;
 
             Directory.CreateDirectory(Path.GetDirectoryName(output));
-            File.WriteAllBytes(output, shot.EncodeToPNG());
+            File.WriteAllBytes(output, picture.EncodeToPNG());
+            if (panel == null || CommandLine.Has("-cslFull")) return;
 
-            if (root == null || Has("-cslFull")) return;
-
-            float k = rt.height / env.ScreenResolution.y;
-            Vector3 pos = root.absolutePosition;
-            int x0 = Mathf.Clamp((int)((pos.x - 20f) * k), 0, rt.width - 1);
-            int x1 = Mathf.Clamp((int)((pos.x + root.width + 20f) * k), x0 + 1, rt.width);
-            int y0 = Mathf.Clamp((int)((pos.y - 20f) * k), 0, rt.height - 1);
-            int y1 = Mathf.Clamp((int)((pos.y + root.height + 20f) * k), y0 + 1, rt.height);
-
-            Texture2D crop = new Texture2D(x1 - x0, y1 - y0, TextureFormat.RGB24, false);
-            crop.SetPixels(shot.GetPixels(x0, rt.height - y1, x1 - x0, y1 - y0));
-            crop.Apply();
-            File.WriteAllBytes(Path.ChangeExtension(output, ".panel.png"), crop.EncodeToPNG());
+            Texture2D closeUp = Crop(picture, panel, picture.height / env.ScreenResolution.y);
+            File.WriteAllBytes(Path.ChangeExtension(output, ".panel.png"), closeUp.EncodeToPNG());
         }
 
-        private string Dump()
+        /// <summary>The part of the picture with the panel. The rows of a texture count from the bottom, those of the UI from the top.</summary>
+        private static Texture2D Crop(Texture2D picture, UIComponent panel, float scale)
         {
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("UI resolution " + env.ScreenResolution);
-            foreach (Transform child in env.View.transform) Dump(sb, child, 0);
-            return sb.ToString();
+            Vector3 position = panel.absolutePosition;
+            int left = Mathf.Clamp((int)((position.x - CropMargin) * scale), 0, picture.width - 1);
+            int right = Mathf.Clamp((int)((position.x + panel.width + CropMargin) * scale), left + 1, picture.width);
+            int top = Mathf.Clamp((int)((position.y - CropMargin) * scale), 0, picture.height - 1);
+            int bottom = Mathf.Clamp((int)((position.y + panel.height + CropMargin) * scale), top + 1, picture.height);
+
+            Texture2D part = new Texture2D(right - left, bottom - top, TextureFormat.RGB24, false);
+            part.SetPixels(picture.GetPixels(left, picture.height - bottom, part.width, part.height));
+            part.Apply();
+            return part;
         }
 
-        private static void Dump(StringBuilder sb, Transform t, int depth)
+        private string DescribeComponents()
         {
-            UIComponent c = t.GetComponent<UIComponent>();
-            sb.Append(' ', depth * 2).Append(t.name);
-            if (c != null)
+            StringBuilder text = new StringBuilder();
+            text.AppendLine("UI resolution " + env.ScreenResolution);
+            foreach (Transform child in env.View.transform) Describe(text, child, 0);
+            return text.ToString();
+        }
+
+        private static void Describe(StringBuilder text, Transform transform, int depth)
+        {
+            text.Append(' ', depth * 2).Append(transform.name);
+            UIComponent component = transform.GetComponent<UIComponent>();
+            if (component != null) Describe(text, component);
+            if (!transform.gameObject.activeSelf) text.Append(" INACTIVE");
+            text.AppendLine();
+            foreach (Transform child in transform) Describe(text, child, depth + 1);
+        }
+
+        private static void Describe(StringBuilder text, UIComponent component)
+        {
+            text.Append(" [" + component.GetType().Name + "]");
+            text.Append(" pos=" + component.relativePosition.x.ToString("0.#") + "," + component.relativePosition.y.ToString("0.#"));
+            text.Append(" size=" + component.width.ToString("0.#") + "x" + component.height.ToString("0.#"));
+            text.Append(" z=" + component.zOrder);
+            if (!component.isVisible) text.Append(" HIDDEN");
+            foreach (string name in dumpedProperties)
             {
-                sb.Append(" [" + c.GetType().Name + "] pos=" + c.relativePosition.x.ToString("0.#") + "," + c.relativePosition.y.ToString("0.#") +
-                          " size=" + c.width.ToString("0.#") + "x" + c.height.ToString("0.#") + " z=" + c.zOrder);
-                if (!c.isVisible) sb.Append(" HIDDEN");
-                foreach (string p in new string[] { "backgroundSprite", "spriteName", "normalBgSprite", "normalFgSprite", "text" })
-                {
-                    System.Reflection.PropertyInfo info = c.GetType().GetProperty(p);
-                    string v = info != null && info.PropertyType == typeof(string) ? info.GetValue(c, null) as string : null;
-                    if (!string.IsNullOrEmpty(v)) sb.Append(" " + p + "=\"" + v.Replace("\n", "\\n") + "\"");
-                }
+                PropertyInfo property = component.GetType().GetProperty(name);
+                if (property == null || property.PropertyType != typeof(string)) continue;
+                string value = (string)property.GetValue(component, null);
+                if (!string.IsNullOrEmpty(value)) text.Append(" " + name + "=\"" + value.Replace("\n", "\\n") + "\"");
             }
-            if (!t.gameObject.activeSelf) sb.Append(" INACTIVE");
-            sb.AppendLine();
-            foreach (Transform child in t) Dump(sb, child, depth + 1);
         }
     }
 }

@@ -16,10 +16,7 @@ namespace CSLHarness
         static CSLSetupAutoOpen()
         {
             EditorApplication.delayCall += RemoveOldScripts;
-            if (!File.Exists("Assets/Plugins/CSL/ColossalManaged.dll"))
-            { 
-                EditorApplication.delayCall += CSLSetupWindow.Open; 
-            }
+            if (!File.Exists("Assets/Plugins/CSL/ColossalManaged.dll")) EditorApplication.delayCall += CSLSetupWindow.Open;
         }
 
         // Earlier versions kept the harness in Assets/Scripts. Unity compiles that folder into an
@@ -45,10 +42,7 @@ namespace CSLHarness
                 }
             }
 
-            if (!removed) 
-            { 
-                return; 
-            }
+            if (!removed) return;
 
             if (Directory.Exists("Assets/Scripts"))
             {
@@ -56,17 +50,14 @@ namespace CSLHarness
 
                 foreach (string f in Directory.GetFileSystemEntries("Assets/Scripts"))
                 {
-                    if (!f.EndsWith(".meta")) 
-                    { 
-                        empty = false; 
-                        break; 
+                    if (!f.EndsWith(".meta"))
+                    {
+                        empty = false;
+                        break;
                     }
                 }
 
-                if (empty) 
-                { 
-                    AssetDatabase.DeleteAsset("Assets/Scripts"); 
-                }
+                if (empty) AssetDatabase.DeleteAsset("Assets/Scripts");
             }
             Debug.Log("[CSL Setup] Removed the old Assets/Scripts harness files; the harness now lives in Assets/Plugins/CSLHarness.");
         }
@@ -115,11 +106,8 @@ namespace CSLHarness
                 Path.Combine(home, ".local/share/Steam/steamapps/common/Cities_Skylines/Cities_Data/Managed")
             };
             foreach (string c in candidates)
-            { 
-                if (Directory.Exists(c))
-                { 
-                    return c; 
-                }
+            {
+                if (Directory.Exists(c)) return c;
             }
             return candidates[0];
         }
@@ -129,7 +117,8 @@ namespace CSLHarness
             scroll = EditorGUILayout.BeginScrollView(scroll);
 
             EditorGUILayout.LabelField("Cities: Skylines UI Test Harness", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("Point this at the game's Managed folder (Cities_Data/Managed). Only the Colossal / ICities DLLs are copied; Unity's own UnityEngine*.dll are never touched.", MessageType.Info);
+            EditorGUILayout.HelpBox("Point this at the game's Managed folder (Cities_Data/Managed). Only the Colossal / ICities DLLs are copied; "
+                + "Unity's own UnityEngine*.dll are never touched.", MessageType.Info);
 
             EditorGUILayout.BeginHorizontal();
             managedPath = EditorGUILayout.TextField("Managed folder", managedPath);
@@ -142,15 +131,13 @@ namespace CSLHarness
 
             EditorGUILayout.EndHorizontal();
 
-            extraDlls = EditorGUILayout.TextField(new GUIContent("Extra DLLs", "Comma-separated names, e.g. if Unity reports a missing assembly"), extraDlls);
+            GUIContent extraLabel = new GUIContent("Extra DLLs", "Comma-separated names, e.g. if Unity reports a missing assembly");
+            extraDlls = EditorGUILayout.TextField(extraLabel, extraDlls);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Status", EditorStyles.boldLabel);
 
-            foreach (string dll in RequiredDlls)
-            { 
-                DrawStatus(dll); 
-            }
+            foreach (string dll in RequiredDlls) DrawStatus(dll);
 
             EditorGUILayout.LabelField("Game UI", File.Exists(GameUi) ? "read from the game" : "not read yet");
             EditorGUILayout.LabelField(Define + " define", HasDefine() ? "enabled" : "not set");
@@ -158,21 +145,16 @@ namespace CSLHarness
             EditorGUILayout.Space();
             EditorGUI.BeginDisabledGroup(!Directory.Exists(managedPath));
 
-            if (GUILayout.Button("Install / Update DLLs", GUILayout.Height(30)))
-            { 
-                Install(); 
-            }
+            if (GUILayout.Button("Install / Update DLLs", GUILayout.Height(30))) Install();
 
             EditorGUI.EndDisabledGroup();
 
             EditorGUI.BeginDisabledGroup(!Directory.Exists(managedPath));
-            if (GUILayout.Button(new GUIContent("Read the game's UI again", "After a game update")) && ReadGameUi(false)) AssetDatabase.Refresh();
+            if (GUILayout.Button(new GUIContent("Read the game's UI again", "After a game update")) && ReadGameUi(false))
+                AssetDatabase.Refresh();
             EditorGUI.EndDisabledGroup();
 
-            if (GUILayout.Button("Remove DLLs and define"))
-            { 
-                Remove(); 
-            }
+            if (GUILayout.Button("Remove DLLs and define")) Remove();
 
             EditorGUILayout.EndScrollView();
         }
@@ -181,7 +163,8 @@ namespace CSLHarness
         {
             bool inGame = File.Exists(Path.Combine(managedPath ?? "", dll));
             bool inProject = File.Exists(Path.Combine(PluginDir, dll));
-            EditorGUILayout.LabelField(dll, (inGame ? "found in game folder" : "NOT in game folder") + "  |  " + (inProject ? "installed in project" : "not installed"));
+            EditorGUILayout.LabelField(dll,
+                (inGame ? "found in game folder" : "NOT in game folder") + "  |  " + (inProject ? "installed in project" : "not installed"));
         }
 
         public void Install()
@@ -195,7 +178,9 @@ namespace CSLHarness
                 string n = raw.Trim();
                 if (n.Length == 0) continue;
                 if (!n.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) n += ".dll";
-                if (n.StartsWith("UnityEngine", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Assembly-CSharp", StringComparison.OrdinalIgnoreCase) || n.Equals("mscorlib.dll", StringComparison.OrdinalIgnoreCase))
+                if (n.StartsWith("UnityEngine", StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("Assembly-CSharp", StringComparison.OrdinalIgnoreCase)
+                    || n.Equals("mscorlib.dll", StringComparison.OrdinalIgnoreCase))
                 {
                     Debug.LogWarning("[CSL Setup] Skipping " + n + " (would clash with Unity's own assemblies).");
                     continue;
@@ -216,17 +201,11 @@ namespace CSLHarness
 
             // An earlier version offered Assembly-CSharp.dll; it clashes with Unity's own assembly.
             foreach (string stale in new string[] { "Assembly-CSharp.dll", "Assembly-CSharp-firstpass.dll" })
-            {   
-                if (File.Exists(Path.Combine(PluginDir, stale)))
-                { 
-                    AssetDatabase.DeleteAsset(PluginDir + "/" + stale); 
-                }
+            {
+                if (File.Exists(Path.Combine(PluginDir, stale))) AssetDatabase.DeleteAsset(PluginDir + "/" + stale);
             }
 
-            foreach (string n in names)
-            { 
-                File.Copy(Path.Combine(managedPath, n), Path.Combine(PluginDir, n), true); 
-            }
+            foreach (string n in names) File.Copy(Path.Combine(managedPath, n), Path.Combine(PluginDir, n), true);
 
             if (!ReadGameUi(true)) return;
             // the DLLs first, otherwise the scripts that the define turns on do not compile
@@ -246,7 +225,8 @@ namespace CSLHarness
                 EditorUtility.DisplayProgressBar("CSL Setup", "Reading the game's panels, sprites and fonts...", 0.5f);
                 string data = Path.GetDirectoryName(managedPath.TrimEnd('/', '\\'));
                 System.Diagnostics.ProcessStartInfo info = new System.Diagnostics.ProcessStartInfo("cmd.exe",
-                    "/d /s /c \"dotnet run --project Tools\\PanelReader -- --game-ui \"" + data + "\" GameUI Assets\\Resources\\Fonts > Tools\\PanelReader\\last-run.log 2>&1\"");
+                    "/d /s /c \"dotnet run --project Tools\\PanelReader -- --game-ui \"" + data
+                        + "\" GameUI Assets\\Resources\\Fonts > Tools\\PanelReader\\last-run.log 2>&1\"");
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
                 using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(info))
@@ -255,22 +235,27 @@ namespace CSLHarness
                     error = p.ExitCode == 0 ? null : File.ReadAllText("Tools/PanelReader/last-run.log");
                 }
             }
-            catch (Exception e) { error = e.Message; }
-            finally { EditorUtility.ClearProgressBar(); }
+            catch (Exception e)
+            {
+                error = e.Message;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
 
             if (error == null) return true;
             Debug.LogError("[CSL Setup] " + error);
-            EditorUtility.DisplayDialog("CSL Setup", "The game's UI could not be read. The .NET SDK (8 or newer) has to be installed.\n\n" + (error.Length > 600 ? error.Substring(0, 600) : error), "OK");
+            string start = error.Length > 600 ? error.Substring(0, 600) : error;
+            const string advice = "The game's UI could not be read. The .NET SDK (8 or newer) has to be installed.\n\n";
+            EditorUtility.DisplayDialog("CSL Setup", advice + start, "OK");
             return false;
         }
 
         public void Remove()
         {
             SetDefine(false);
-            if (Directory.Exists(PluginDir))
-            { 
-                AssetDatabase.DeleteAsset(PluginDir); 
-            }
+            if (Directory.Exists(PluginDir)) AssetDatabase.DeleteAsset(PluginDir);
             AssetDatabase.Refresh();
         }
 

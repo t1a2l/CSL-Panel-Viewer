@@ -30,7 +30,8 @@ namespace CSLHarness
             // the projects in Scenarios find the game through this file
             Directory.CreateDirectory(HarnessLive.Folder);
             string props = Path.Combine(HarnessLive.Folder, "local.props");
-            string text = "<Project><PropertyGroup><Managed>" + GameAssemblies.ManagedPath.Replace("&", "&amp;") + "</Managed></PropertyGroup></Project>";
+            string managed = GameAssemblies.ManagedPath.Replace("&", "&amp;");
+            string text = "<Project><PropertyGroup><Managed>" + managed + "</Managed></PropertyGroup></Project>";
             if (!File.Exists(props) || File.ReadAllText(props) != text) File.WriteAllText(props, text);
             SessionState.SetString(Shown, "");
             HarnessLive.Errors = "";
@@ -80,10 +81,25 @@ namespace CSLHarness
             string stamp;
             LiveSettings settings = HarnessLive.Load();
             LiveMod mod = settings.Mod;
-            if (mod == null) { HarnessLive.Status = "There is no mod in the Scenarios folder yet."; return; }
-            if (!File.Exists(settings.UiXml)) { HarnessLive.Status = "The game's UI is missing: open CSL Harness > Setup and press Install."; return; }
-            try { stamp = Stamp(settings); }
-            catch (Exception e) { HarnessLive.Status = "Cannot read the mod's folder: " + e.Message; return; }
+            if (mod == null)
+            {
+                HarnessLive.Status = "There is no mod in the Scenarios folder yet.";
+                return;
+            }
+            if (!File.Exists(settings.UiXml))
+            {
+                HarnessLive.Status = "The game's UI is missing: open CSL Harness > Setup and press Install.";
+                return;
+            }
+            try
+            {
+                stamp = Stamp(settings);
+            }
+            catch (Exception e)
+            {
+                HarnessLive.Status = "Cannot read the mod's folder: " + e.Message;
+                return;
+            }
 
             // Wait until two looks agree, so that a "save all" is built once.
             bool settled = stamp == previous;
@@ -94,7 +110,8 @@ namespace CSLHarness
             HarnessLive.Status = "Building...";
             SessionState.SetString(Started, DateTime.UtcNow.Ticks.ToString());
             Directory.CreateDirectory(mod.Output);
-            string quoted = Quote(Path.Combine(HarnessLive.Root, "build-live.cmd")) + " " + Quote(mod.ModProject) + " " + Quote(mod.ScenarioProject) + " " + Quote(mod.Output);
+            string quoted = Quote(Path.Combine(HarnessLive.Root, "build-live.cmd")) + " " + Quote(mod.ModProject) + " "
+                + Quote(mod.ScenarioProject) + " " + Quote(mod.Output);
             foreach (string dll in mod.extraDlls) quoted += " " + Quote(mod.Full(dll));
             quoted += " > " + Quote(Path.Combine(HarnessLive.Folder, "build.log")) + " 2>&1";
             ProcessStartInfo info = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + quoted + "\"");
@@ -122,7 +139,8 @@ namespace CSLHarness
             foreach (string file in Directory.GetFiles(folder))
             {
                 string ext = Path.GetExtension(file).ToLowerInvariant();
-                if (ext == ".cs" || ext == ".csproj" || ext == ".png" || ext == ".xml" || ext == ".csv" || ext == ".json" || ext == ".props") Add(ref hash, file);
+                if (ext == ".cs" || ext == ".csproj" || ext == ".png" || ext == ".xml" || ext == ".csv" || ext == ".json" || ext == ".props")
+                    Add(ref hash, file);
             }
             foreach (string sub in Directory.GetDirectories(folder))
             {
@@ -133,7 +151,10 @@ namespace CSLHarness
 
         private static void Add(ref long hash, string file)
         {
-            unchecked { hash = (hash * 31 + file.GetHashCode()) * 31 + File.GetLastWriteTimeUtc(file).Ticks; }
+            unchecked
+            {
+                hash = (hash * 31 + file.GetHashCode()) * 31 + File.GetLastWriteTimeUtc(file).Ticks;
+            }
         }
 
         private static string Tidy(string log)
@@ -153,7 +174,8 @@ namespace CSLHarness
         public static double SecondsSinceSave()
         {
             long ticks;
-            return long.TryParse(SessionState.GetString(Started, ""), out ticks) ? (DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalSeconds : 0;
+            if (!long.TryParse(SessionState.GetString(Started, ""), out ticks)) return 0;
+            return (DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalSeconds;
         }
     }
 
@@ -187,7 +209,11 @@ namespace CSLHarness
             if (string.IsNullOrEmpty(project)) return;
             string folder;
             string problem = HarnessNewMod.Create(project, out folder);
-            if (problem != null) { EditorUtility.DisplayDialog("Add a mod", problem, "OK"); return; }
+            if (problem != null)
+            {
+                EditorUtility.DisplayDialog("Add a mod", problem, "OK");
+                return;
+            }
             HarnessLive.Save(s);
             s = HarnessLive.Load();
             Pick(folder, s.Mods.Find(delegate (LiveMod m) { return m.folder == folder; }).panels[0].title);
@@ -197,14 +223,18 @@ namespace CSLHarness
         {
             if (s == null) s = HarnessLive.Load();
 
-            EditorGUILayout.HelpBox("Press Start, then edit the mod in your own editor. Every save rebuilds it and reopens the panel here. The game's mod folder is not touched.", MessageType.Info);
+            EditorGUILayout.HelpBox("Press Start, then edit the mod in your own editor. Every save rebuilds it and reopens the panel here. "
+                + "The game's mod folder is not touched.", MessageType.Info);
             if (s.Mod == null)
             {
                 EditorGUILayout.HelpBox("There is no mod yet. Press \"Add a mod\".", MessageType.Warning);
             }
             else
             {
-                int mod = EditorGUILayout.Popup("Mod", s.Mods.IndexOf(s.Mod), s.Mods.ConvertAll(delegate (LiveMod m) { return m.title; }).ToArray());
+                int mod = EditorGUILayout.Popup("Mod", s.Mods.IndexOf(s.Mod), s.Mods.ConvertAll(delegate (LiveMod m)
+                {
+                    return m.title;
+                }).ToArray());
                 if (s.Mods[mod] != s.Mod) Pick(s.Mods[mod].folder, s.Mods[mod].panels[0].title);
 
                 string[] titles = Array.ConvertAll(s.Mod.panels, delegate (LivePanel p) { return p.title; });
@@ -219,7 +249,11 @@ namespace CSLHarness
             GUILayout.BeginHorizontal();
             if (!HarnessLive.On)
             {
-                if (GUILayout.Button("Start", GUILayout.Height(28))) { HarnessLive.Save(s); HarnessLiveWatcher.Start(); }
+                if (GUILayout.Button("Start", GUILayout.Height(28)))
+                {
+                    HarnessLive.Save(s);
+                    HarnessLiveWatcher.Start();
+                }
             }
             else
             {
@@ -230,7 +264,8 @@ namespace CSLHarness
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Add a mod")) AddMod();
-            if (GUILayout.Button("Open this mod's files") && s.Mod != null) EditorUtility.RevealInFinder(Path.Combine(s.Mod.Root, "panels.json"));
+            if (GUILayout.Button("Open this mod's files") && s.Mod != null)
+                EditorUtility.RevealInFinder(Path.Combine(s.Mod.Root, "panels.json"));
             if (GUILayout.Button("Refresh list")) s = HarnessLive.Load();
             GUILayout.EndHorizontal();
 

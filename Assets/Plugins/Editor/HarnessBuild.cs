@@ -21,9 +21,14 @@ namespace CSLHarness
             PlayerSettings.SetApiCompatibilityLevel(BuildTargetGroup.Standalone, ApiCompatibilityLevel.NET_2_0);
             PlayerSettings.strippingLevel = StrippingLevel.Disabled;
             EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene), "Assets/Viewer.unity");
-            string error = BuildPipeline.BuildPlayer(new string[] { "Assets/Viewer.unity" }, folder + "/Viewer.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
+            string error = BuildPipeline.BuildPlayer(new string[] { "Assets/Viewer.unity" }, folder + "/Viewer.exe",
+                BuildTarget.StandaloneWindows64, BuildOptions.None);
             AssetDatabase.DeleteAsset("Assets/Viewer.unity");
-            if (!string.IsNullOrEmpty(error)) { Debug.LogError(error); EditorApplication.Exit(1); }
+            if (!string.IsNullOrEmpty(error))
+            {
+                Debug.LogError(error);
+                EditorApplication.Exit(1);
+            }
         }
     }
 }

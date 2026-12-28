@@ -20,10 +20,11 @@ namespace CSLHarness
     /// </summary>
     public static class GameAssemblies
     {
-        private static readonly string PathPref = "CSLHarness.ManagedPath";
+        private const string Firstpass = "Assembly-CSharp-firstpass";
+        private const string RenamedFirstpass = "Assembly-CSharp-firstpasG";
 
         private static readonly Dictionary<string, Assembly> cache = new Dictionary<string, Assembly>();
-        private static readonly Dictionary<string, bool> failed = new Dictionary<string, bool>();
+        private static readonly List<string> missing = new List<string>();
 
         private static bool hooked;
 
@@ -35,25 +36,24 @@ namespace CSLHarness
             AppDomain.CurrentDomain.AssemblyResolve += delegate (object sender, ResolveEventArgs e)
             {
                 string name = new AssemblyName(e.Name).Name;
-                return name == "CitiesHarmony.Harmony" || name == "0Harmony" ? typeof(HarmonyLib.Harmony).Assembly : Resolve(name);
+                return HarmonyApi.IsHarmony(name) ? typeof(HarmonyLib.Harmony).Assembly : Resolve(name);
             };
         }
 
-        /// <summary>The game's Cities_Data/Managed folder, as entered in CSL Harness > Setup.</summary>
+        /// <summary>
+        /// The game's Cities_Data/Managed folder, as entered in CSL Harness > Setup or given by -cslManaged. Empty when it is not known.
+        /// </summary>
         public static string ManagedPath
         {
             get
             {
-                #if UNITY_EDITOR
-                    string p = UnityEditor.EditorPrefs.GetString(PathPref, "");
-                    if (!string.IsNullOrEmpty(p)) return p;
-                #endif
-                return HarnessBatch.Arg("-cslManaged") ?? "";
+#if UNITY_EDITOR
+                string entered = UnityEditor.EditorPrefs.GetString("CSLHarness.ManagedPath", "");
+                if (!string.IsNullOrEmpty(entered)) return entered;
+#endif
+                return CommandLine.Text("-cslManaged") ?? "";
             }
         }
-
-        private const string Firstpass = "Assembly-CSharp-firstpass";
-        private const string RenamedFirstpass = "Assembly-CSharp-firstpasG";
 
         /// <summary>
         /// Reads a DLL for Assembly.Load. The harness itself compiles to Assembly-CSharp-firstpass, which is also
@@ -65,11 +65,11 @@ namespace CSLHarness
             byte[] bytes = File.ReadAllBytes(file);
             byte[] name = System.Text.Encoding.ASCII.GetBytes(Firstpass);
 
-            for (int i = 0; i + name.Length <= bytes.Length; i++)
+            for (int start = 0; start + name.Length <= bytes.Length; start++)
             {
-                int j = 0;
-                while (j < name.Length && bytes[i + j] == name[j]) j++;
-                if (j == name.Length) bytes[i + j - 1] = (byte)'G';
+                int same = 0;
+                while (same < name.Length && bytes[start + same] == name[same]) same++;
+                if (same == name.Length) bytes[start + same - 1] = (byte)'G';
             }
 
             return bytes;
@@ -80,52 +80,42 @@ namespace CSLHarness
         {
             Assembly found;
             if (cache.TryGetValue(simpleName, out found)) return found;
-            if (failed.ContainsKey(simpleName)) return null;
+            if (missing.Contains(simpleName)) return null;
 
             // Never load a second copy of something Unity already has: its types would not match.
             foreach (Assembly present in AppDomain.CurrentDomain.GetAssemblies())
             {
-                if (present.GetName().Name == simpleName)
-                {
-                    cache[simpleName] = present;
-                    return present;
-                }
+                if (present.GetName().Name != simpleName) continue;
+                cache[simpleName] = present;
+                return present;
             }
 
-            string dir = ManagedPath;
+            found = LoadFromGame(simpleName);
+            if (found != null) cache[simpleName] = found;
+            else missing.Add(simpleName);
+            return found;
+        }
+
+        private static Assembly LoadFromGame(string simpleName)
+        {
             string fileName = simpleName == RenamedFirstpass ? Firstpass : simpleName;
-            string file = string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, fileName + ".dll");
-            if (file == null || !File.Exists(file))
+            string file = Path.Combine(ManagedPath, fileName + ".dll");
+            if (ManagedPath.Length == 0 || !File.Exists(file))
             {
-                failed[simpleName] = true;
-                if (simpleName.StartsWith("Assembly-CSharp", StringComparison.Ordinal))
-                { 
-                    HarnessLog.Add("Game assembly " + simpleName + " not found. Managed folder: " + (string.IsNullOrEmpty(dir) ? "(not set; open CSL Harness > Setup and click Install)" : dir)); 
-                }
+                string folder = ManagedPath.Length == 0 ? "(not set; open CSL Harness > Setup and click Install)" : ManagedPath;
+                bool isGameCode = simpleName.StartsWith("Assembly-CSharp", StringComparison.Ordinal);
+                if (isGameCode) HarnessLog.Add("Game assembly " + simpleName + " not found. Managed folder: " + folder);
                 return null;
             }
 
             try
             {
-                found = Assembly.Load(ReadForLoading(file));
-                cache[simpleName] = found;
+                Assembly loaded = Assembly.Load(ReadForLoading(file));
                 HarnessLog.Add("Loaded game assembly " + simpleName + " from the game's Managed folder.");
-
-                if (simpleName == "Assembly-CSharp")
-                {
-                    foreach (AssemblyName r in found.GetReferencedAssemblies())
-                    {
-                        if (r.Name == "Assembly-CSharp-firstpass")
-                        {
-                            HarnessLog.Add("Note: the game's Assembly-CSharp references Assembly-CSharp-firstpass, which in this project is the harness itself. Types that live in the game's firstpass will not be found.");
-                        }
-                    }
-                }
-                return found;
+                return loaded;
             }
             catch (Exception e)
             {
-                failed[simpleName] = true;
                 HarnessLog.Add("Could not load game assembly " + simpleName + ": " + e.GetType().Name + ": " + e.Message);
                 return null;
             }
@@ -134,9 +124,8 @@ namespace CSLHarness
         /// <summary>Finds a type in the game's Assembly-CSharp by full name, or null.</summary>
         public static Type FindType(string fullName)
         {
-            Assembly a = Resolve("Assembly-CSharp");
-            if(a == null) return null;
-            return a.GetType(fullName);
+            Assembly game = Resolve("Assembly-CSharp");
+            return game == null ? null : game.GetType(fullName);
         }
     }
 }

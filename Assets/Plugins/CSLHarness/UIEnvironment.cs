@@ -37,8 +37,6 @@ namespace CSLHarness
         private readonly List<UIComponent> stubs = new List<UIComponent>();
         private Camera backdropCamera;
 
-        public Camera BackdropCamera { get { return backdropCamera; } }
-
         public void Awake()
         {
             Instance = this;
@@ -120,10 +118,15 @@ namespace CSLHarness
             {
                 if (f.FieldType == typeof(Camera)) f.SetValue(input, UICamera);
                 else if (f.FieldType == typeof(UIView)) f.SetValue(input, View);
-                else if (f.FieldType == typeof(UIKeyShortcuts) && f.GetValue(input) == null)
-                    f.SetValue(input, typeof(MonoBehaviour).IsAssignableFrom(f.FieldType) ? (object)go.AddComponent(f.FieldType)
-                        : typeof(ScriptableObject).IsAssignableFrom(f.FieldType) ? ScriptableObject.CreateInstance(f.FieldType) : Activator.CreateInstance(f.FieldType));
+                else if (f.FieldType == typeof(UIKeyShortcuts) && f.GetValue(input) == null) f.SetValue(input, Create(f.FieldType, go));
             }
+        }
+
+        private static object Create(Type type, GameObject owner)
+        {
+            if (typeof(MonoBehaviour).IsAssignableFrom(type)) return owner.AddComponent(type);
+            if (typeof(ScriptableObject).IsAssignableFrom(type)) return ScriptableObject.CreateInstance(type);
+            return Activator.CreateInstance(type);
         }
 
         /// <summary>
@@ -137,18 +140,12 @@ namespace CSLHarness
             int assigned = 0;
             foreach (FieldInfo field in typeof(UIView).GetFields(flags))
             {
-                if (field.FieldType != typeof(Camera)) 
-                { 
-                    continue; 
-                }
+                if (field.FieldType != typeof(Camera)) continue;
                 field.SetValue(View, UICamera);
                 HarnessLog.Add("UIView." + field.Name + " set to the harness camera.");
                 assigned++;
             }
-            if (assigned == 0)
-            { 
-                HarnessLog.Add("UIView has no Camera field; see HarnessApiDump.txt."); 
-            }
+            if (assigned == 0) HarnessLog.Add("UIView has no Camera field; see HarnessApiDump.txt.");
 
             string[] heightNames = new string[] { "fixedHeight", "m_FixedHeight" };
             object height = GetMemberValue(View, heightNames);
@@ -165,14 +162,8 @@ namespace CSLHarness
             bool atlasOk = SetMember(View, new string[] { "defaultAtlas", "m_Atlas", "m_DefaultAtlas" }, DefaultAtlas);
             bool fontOk = SetMember(View, new string[] { "defaultFont", "m_DefaultFont", "m_Font" }, DefaultFont);
 
-            if (!atlasOk)
-            { 
-                HarnessLog.Add("Could not set UIView default atlas; mod UI that relies on the default atlas may render blank."); 
-            }
-            if (!fontOk)
-            { 
-                HarnessLog.Add("Could not set UIView default font; mod UI that relies on the default font may not show text."); 
-            }
+            if (!atlasOk) HarnessLog.Add("Could not set UIView default atlas; mod UI that relies on the default atlas may render blank.");
+            if (!fontOk) HarnessLog.Add("Could not set UIView default font; mod UI that relies on the default font may not show text.");
         }
 
         UITextureAtlas BuildAtlas()
@@ -195,10 +186,7 @@ namespace CSLHarness
                 foreach (string file in Directory.GetFiles(dir, "*.png"))
                 {
                     string spriteName = Path.GetFileNameWithoutExtension(file);
-                    if (names.Contains(spriteName))
-                    {
-                        continue;
-                    }
+                    if (names.Contains(spriteName)) continue;
                     Texture2D tex = new Texture2D(2, 2, TextureFormat.ARGB32, false);
                     if (!tex.LoadImage(File.ReadAllBytes(file)))
                     {
@@ -242,10 +230,7 @@ namespace CSLHarness
         {
             Texture2D tex = new Texture2D(4, 4, TextureFormat.ARGB32, false);
             Color[] pixels = new Color[16];
-            for (int i = 0; i < pixels.Length; i++) 
-            { 
-                pixels[i] = color; 
-            }
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = color;
             tex.SetPixels(pixels);
             tex.Apply();
             names.Add(name);
@@ -283,7 +268,11 @@ namespace CSLHarness
         {
             string file = name.Contains("Semibold") ? "OpenSans-Semibold" : "OpenSans-Regular";
             UIFont font;
-            if (!gameFonts.TryGetValue(file, out font)) gameFonts[file] = font = file == "OpenSans-Regular" ? DefaultFont : BuildFont(file);
+            if (!gameFonts.TryGetValue(file, out font))
+            {
+                font = file == "OpenSans-Regular" ? DefaultFont : BuildFont(file);
+                gameFonts[file] = font;
+            }
             return font;
         }
 
@@ -305,15 +294,13 @@ namespace CSLHarness
                 throw new InvalidOperationException("The OS font or its material could not be created.");
             }
 
-            baseFont.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "abcdefghijklmnopqrstuvwxyz" + "0123456789 ()[]:.-_", 16, FontStyle.Normal);
+            const string usualCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ()[]:.-_";
+            baseFont.RequestCharactersInTexture(usualCharacters, 16, FontStyle.Normal);
 
             // Use a font shader, not the atlas/sprite shader.
             Shader fontShader = baseFont.material.shader;
 
-            if (fontShader == null || !fontShader.isSupported)
-            {
-                fontShader = Shader.Find("GUI/Text Shader");
-            }
+            if (fontShader == null || !fontShader.isSupported) fontShader = Shader.Find("GUI/Text Shader");
 
             if (fontShader == null || !fontShader.isSupported)
             {
@@ -324,13 +311,9 @@ namespace CSLHarness
             fontMaterial.name = "HarnessFontMaterial";
             fontMaterial.shader = fontShader;
 
-            if (fontMaterial.HasProperty("_Color"))
-            {
-                fontMaterial.SetColor("_Color", Color.white);
-            }
+            if (fontMaterial.HasProperty("_Color")) fontMaterial.SetColor("_Color", Color.white);
 
-            UIDynamicFont font =
-                ScriptableObject.CreateInstance<UIDynamicFont>();
+            UIDynamicFont font = ScriptableObject.CreateInstance<UIDynamicFont>();
 
             font.name = file;      // mods look for the game's fonts by name
 
@@ -356,11 +339,9 @@ namespace CSLHarness
             int baseline = gameFont != null ? 18 : baseFont.ascent > 0 ? baseFont.ascent : 14;
             int lineHeight = gameFont != null ? 22 : baseFont.lineHeight > 0 ? baseFont.lineHeight : 20;
 
-            bool baselineAssigned =
-                SetMember(font, new string[] { "baseline" }, baseline);
+            bool baselineAssigned = SetMember(font, new string[] { "baseline" }, baseline);
 
-            bool lineHeightAssigned =
-                SetMember(font, new string[] { "lineHeight" }, lineHeight);
+            bool lineHeightAssigned = SetMember(font, new string[] { "lineHeight" }, lineHeight);
 
             Debug.Log(
                 "[Harness Font Metrics]" +
@@ -384,15 +365,9 @@ namespace CSLHarness
             foreach (string n in names)
             {
                 FieldInfo field = type.GetField(n, flags);
-                if (field != null) 
-                { 
-                    return field.GetValue(target); 
-                }
+                if (field != null) return field.GetValue(target);
                 PropertyInfo prop = type.GetProperty(n, flags);
-                if (prop != null && prop.CanRead)
-                { 
-                    return prop.GetValue(target, null); 
-                }
+                if (prop != null && prop.CanRead) return prop.GetValue(target, null);
             }
             return null;
         }
@@ -430,7 +405,8 @@ namespace CSLHarness
                            " clear=" + c.clearFlags + " depth=" + c.depth +
                            " pixels=" + c.pixelWidth + "x" + c.pixelHeight);
 
-            HarnessLog.Add("UIView scale=" + View.transform.localScale + " pos=" + View.transform.position + " components=" + View.GetComponentsInChildren<UIComponent>().Length);
+            HarnessLog.Add("UIView scale=" + View.transform.localScale + " pos=" + View.transform.position + " components="
+                + View.GetComponentsInChildren<UIComponent>().Length);
             LogShader("Atlas", DefaultAtlas.material);
             LogShader("Font", GetMemberValue(DefaultFont, new string[] { "material" }) as Material);
         }
@@ -449,33 +425,14 @@ namespace CSLHarness
 
         public Color Backdrop
         {
-            get 
-            { 
-                return backdropCamera.backgroundColor; 
-            }
-            set 
-            { 
-                backdropCamera.backgroundColor = value; 
-            }
+            get { return backdropCamera.backgroundColor; }
+            set { backdropCamera.backgroundColor = value; }
         }
 
         /// <summary>The virtual UI resolution (the game uses a fixed 1080-high canvas).</summary>
         public Vector2 ScreenResolution
         {
-            get
-            {
-                try
-                {
-                    MethodInfo m = typeof(UIView).GetMethod("GetScreenResolution", BindingFlags.Instance | BindingFlags.Public);
-                    if (m != null) 
-                    { 
-                        return (Vector2)m.Invoke(View, null); 
-                    }
-                }
-                catch (Exception) { }
-                float h = 1080f;
-                return new Vector2(h * Screen.width / Mathf.Max(1, Screen.height), h);
-            }
+            get { return View.GetScreenResolution(); }
         }
 
         /// <summary>Destroys every top-level UI component except the harness stubs.</summary>
@@ -485,10 +442,7 @@ namespace CSLHarness
             foreach (Transform child in View.transform)
             {
                 UIComponent c = child.GetComponent<UIComponent>();
-                if (c == null || stubs.Contains(c)) 
-                { 
-                    continue; 
-                }
+                if (c == null || stubs.Contains(c)) continue;
                 doomed.Add(child.gameObject);
             }
             foreach (GameObject go in doomed) Destroy(go);
@@ -512,11 +466,8 @@ namespace CSLHarness
             else if (!visible)
             {
                 foreach (UIComponent c in stubs)
-                { 
-                    if (c != null) 
-                    { 
-                        Destroy(c.gameObject); 
-                    }
+                {
+                    if (c != null) Destroy(c.gameObject);
                 }
                 stubs.Clear();
             }

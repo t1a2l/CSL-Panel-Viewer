@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 using ColossalFramework.UI;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace CSLHarness
 {
@@ -18,8 +17,10 @@ namespace CSLHarness
     /// </summary>
     public static class UIHelperProxy
     {
-        static Type proxyType;
-        static Type proxyFor;
+        private const string AssemblyTitle = "CSLHarnessProxies";
+
+        private static Type proxyType;
+        private static Type proxyFor;
 
         public static object Create(Type iface, HelperDispatcher dispatcher)
         {
@@ -33,80 +34,77 @@ namespace CSLHarness
 
         public static Type Build(Type iface)
         {
-            AssemblyBuilder asm = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("CSLHarnessProxies"), AssemblyBuilderAccess.Run);
-            ModuleBuilder module = asm.DefineDynamicModule("CSLHarnessProxies");
-            TypeBuilder tb = module.DefineType("UIHelperProxyImpl", TypeAttributes.Public | TypeAttributes.Class, typeof(object), new Type[] { iface });
+            AssemblyBuilder assembly = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName(AssemblyTitle), AssemblyBuilderAccess.Run);
+            ModuleBuilder module = assembly.DefineDynamicModule(AssemblyTitle);
+            const TypeAttributes publicClass = TypeAttributes.Public | TypeAttributes.Class;
+            TypeBuilder proxy = module.DefineType("UIHelperProxyImpl", publicClass, typeof(object), new Type[] { iface });
 
-            FieldBuilder target = tb.DefineField("target", typeof(HelperDispatcher), FieldAttributes.Public);
+            FieldBuilder target = proxy.DefineField("target", typeof(HelperDispatcher), FieldAttributes.Public);
 
-            ConstructorBuilder ctor = tb.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new Type[] { typeof(HelperDispatcher) });
-            ILGenerator cil = ctor.GetILGenerator();
-            cil.Emit(OpCodes.Ldarg_0);
-            cil.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes));
-            cil.Emit(OpCodes.Ldarg_0);
-            cil.Emit(OpCodes.Ldarg_1);
-            cil.Emit(OpCodes.Stfld, target);
-            cil.Emit(OpCodes.Ret);
+            Type[] constructorParameters = { typeof(HelperDispatcher) };
+            ConstructorBuilder constructor = proxy.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, constructorParameters);
+            ILGenerator constructorCode = constructor.GetILGenerator();
+            constructorCode.Emit(OpCodes.Ldarg_0);
+            constructorCode.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes));
+            constructorCode.Emit(OpCodes.Ldarg_0);
+            constructorCode.Emit(OpCodes.Ldarg_1);
+            constructorCode.Emit(OpCodes.Stfld, target);
+            constructorCode.Emit(OpCodes.Ret);
 
             MethodInfo invoke = typeof(HelperDispatcher).GetMethod("Invoke");
 
-            List<Type> interfaces = new List<Type>
-            {
-                iface
-            };
-
+            List<Type> interfaces = new List<Type> { iface };
             interfaces.AddRange(iface.GetInterfaces());
 
-            foreach (Type it in interfaces)
+            foreach (Type type in interfaces)
             {
-                foreach (MethodInfo m in it.GetMethods())
+                foreach (MethodInfo method in type.GetMethods())
                 {
-                    ParameterInfo[] ps = m.GetParameters();
-                    Type[] ptypes = new Type[ps.Length];
+                    ParameterInfo[] parameters = method.GetParameters();
+                    Type[] parameterTypes = new Type[parameters.Length];
 
-                    for (int i = 0; i < ps.Length; i++) 
-                    { 
-                        ptypes[i] = ps[i].ParameterType; 
-                    }
+                    for (int i = 0; i < parameters.Length; i++) parameterTypes[i] = parameters[i].ParameterType;
 
-                    MethodBuilder mb = tb.DefineMethod(m.Name, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.NewSlot, m.ReturnType, ptypes);
+                    const MethodAttributes attributes = MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final
+                        | MethodAttributes.HideBySig | MethodAttributes.NewSlot;
+                    MethodBuilder implementation = proxy.DefineMethod(method.Name, attributes, method.ReturnType, parameterTypes);
 
-                    ILGenerator il = mb.GetILGenerator();
-                    il.Emit(OpCodes.Ldarg_0);
-                    il.Emit(OpCodes.Ldfld, target);
-                    il.Emit(OpCodes.Ldstr, m.Name);
-                    il.Emit(OpCodes.Ldc_I4, ps.Length);
-                    il.Emit(OpCodes.Newarr, typeof(object));
+                    ILGenerator code = implementation.GetILGenerator();
+                    code.Emit(OpCodes.Ldarg_0);
+                    code.Emit(OpCodes.Ldfld, target);
+                    code.Emit(OpCodes.Ldstr, method.Name);
+                    code.Emit(OpCodes.Ldc_I4, parameters.Length);
+                    code.Emit(OpCodes.Newarr, typeof(object));
 
-                    for (int i = 0; i < ps.Length; i++)
+                    for (int i = 0; i < parameters.Length; i++)
                     {
-                        il.Emit(OpCodes.Dup);
-                        il.Emit(OpCodes.Ldc_I4, i);
-                        il.Emit(OpCodes.Ldarg, (short)(i + 1));
-                        if (ptypes[i].IsValueType) il.Emit(OpCodes.Box, ptypes[i]);
-                        il.Emit(OpCodes.Stelem_Ref);
+                        code.Emit(OpCodes.Dup);
+                        code.Emit(OpCodes.Ldc_I4, i);
+                        code.Emit(OpCodes.Ldarg, (short)(i + 1));
+                        if (parameterTypes[i].IsValueType) code.Emit(OpCodes.Box, parameterTypes[i]);
+                        code.Emit(OpCodes.Stelem_Ref);
                     }
 
-                    il.Emit(OpCodes.Callvirt, invoke);
+                    code.Emit(OpCodes.Callvirt, invoke);
 
-                    if (m.ReturnType == typeof(void)) 
-                    { 
-                        il.Emit(OpCodes.Pop); 
+                    if (method.ReturnType == typeof(void))
+                    {
+                        code.Emit(OpCodes.Pop);
                     }
-                    else if (m.ReturnType.IsValueType) 
-                    { 
-                        il.Emit(OpCodes.Unbox_Any, m.ReturnType); 
+                    else if (method.ReturnType.IsValueType)
+                    {
+                        code.Emit(OpCodes.Unbox_Any, method.ReturnType);
                     }
-                    else if (m.ReturnType != typeof(object)) 
-                    { 
-                        il.Emit(OpCodes.Castclass, m.ReturnType); 
+                    else if (method.ReturnType != typeof(object))
+                    {
+                        code.Emit(OpCodes.Castclass, method.ReturnType);
                     }
-                    il.Emit(OpCodes.Ret);
+                    code.Emit(OpCodes.Ret);
 
-                    tb.DefineMethodOverride(mb, m);
+                    proxy.DefineMethodOverride(implementation, method);
                 }
             }
-            return tb.CreateType();
+            return proxy.CreateType();
         }
     }
 
@@ -214,28 +212,25 @@ namespace CSLHarness
 
         private object AddDropdown(string text, string[] options, int defaultSelection, Delegate callback)
         {
-            if (options == null) 
-            { 
-                options = new string[0]; 
-            }
+            if (options == null) options = new string[0];
 
             int index = options.Length == 0 ? 0 : Mathf.Clamp(defaultSelection, 0, options.Length - 1);
             UIButton button = env.CreateButton(root, "", new Vector2(width, 32f));
 
-            Refresh(ref button, text, options, index);
+            Refresh(button, text, options, index);
 
             button.eventClick += delegate (UIComponent c, UIMouseEventParameter p)
             {
                 if (options.Length == 0) return;
                 index = (index + 1) % options.Length;
-                Refresh(ref button, text, options, index);
+                Refresh(button, text, options, index);
                 Fire(callback, index);
             };
 
             return button;
         }
 
-        private void Refresh(ref UIButton button, string text, string[] options, int index)
+        private static void Refresh(UIButton button, string text, string[] options, int index)
         {
             button.text = text + ": " + (options.Length > 0 ? options[index] : "(empty)");
         }

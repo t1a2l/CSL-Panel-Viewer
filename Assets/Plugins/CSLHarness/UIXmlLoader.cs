@@ -1,7 +1,6 @@
-﻿#if CSL_PRESENT
+#if CSL_PRESENT
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Xml;
@@ -10,876 +9,356 @@ using UnityEngine;
 
 namespace CSLHarness
 {
+    /// <summary>
+    /// Makes a panel from ui.xml, the copies of the game's panels that mods change: only the UI components with their public properties,
+    /// without the game's own scripts. Places and sizes are taken as they were stored, so nothing may arrange itself while it is made.
+    /// </summary>
     public static class UIXmlLoader
     {
-        private sealed class PendingZOrder
+        private const string RootName = "FactoryUiExport";
+
+        /// <summary>UI pixels to a transform unit in the game, whose UI is 1080 pixels high and 2 units.</summary>
+        private const float GamePixelsPerUnit = 540f;
+
+        /// <summary>Properties that make a control arrange itself. Restored last, in this order, and only for a panel that code will drive.</summary>
+        private static readonly string[] automaticLayout =
+        {
+            "anchor", "autoSize", "autoHeight", "autoFitChildrenHorizontally", "autoFitChildrenVertically", "autoLayout"
+        };
+
+        private static readonly Vector3 position = new Vector3(100f, 140f, 0f);
+
+        private struct Made
         {
             public UIComponent Component;
-            public int Value;
+            public XmlElement Xml;
         }
 
-        private static readonly List<PendingZOrder> pendingZOrders = new List<PendingZOrder>();
+        private static readonly List<Made> made = new List<Made>();
+        private static Dictionary<string, UITextureAtlas> atlases;
 
-        private static Dictionary<string, UITextureAtlas> m_Atlases;
-
+        /// <summary>Loads the panel that -cslRole names, as a picture that does not move.</summary>
         public static UIComponent Load(UIEnvironment env, string xmlPath)
         {
-            return Load(env, xmlPath, HarnessBatch.Arg("-cslRole") ?? "FactoryPanel", false);
+            return Load(env, xmlPath, CommandLine.Text("-cslRole") ?? "FactoryPanel", false);
         }
-
-        private static readonly List<KeyValuePair<UIComponent, XmlElement>> liveLayout = new List<KeyValuePair<UIComponent, XmlElement>>();
 
         /// <param name="live">Also restore auto layout, auto size and anchors, so that code driving the panel can re-arrange it.</param>
         public static UIComponent Load(UIEnvironment env, string xmlPath, string role, bool live)
         {
-            liveLayout.Clear();
             XmlDocument document = new XmlDocument();
             document.Load(xmlPath);
-            pendingZOrders.Clear();
+            XmlElement node = FindPanel(document.DocumentElement, role, xmlPath);
+            atlases = LoadAtlases(document.DocumentElement, Path.GetDirectoryName(xmlPath));
 
-            XmlElement root = document.DocumentElement;
+            made.Clear();
+            UIComponent panel = BuildNode(env, env.View.transform, node);
+            if (panel == null) throw new InvalidOperationException("The root of " + role + " has no supported UIComponent.");
+            panel.gameObject.SetActive(true);
+            panel.relativePosition = position;
+            Debug.Log("[UI XML] Imported " + role + ": " + panel.name + " size=" + panel.size + " components=" + made.Count);
 
-            if (root == null || root.Name != "FactoryUiExport")
-            {
-                throw new InvalidOperationException("Expected root element <FactoryUiExport> in " + xmlPath + ", but found " + (root != null ? root.Name : "null"));
-            }
-
-            string exportFolder = Path.GetDirectoryName(xmlPath);
-
-            m_Atlases = LoadAtlases(document, exportFolder);
-
-            XmlElement factoryHierarchy = FindHierarchy(root, role);
-
-            if (factoryHierarchy == null)
-            {
-                throw new InvalidOperationException("FactoryPanel hierarchy was not found in " + xmlPath);
-            }
-
-            XmlElement factoryNode = factoryHierarchy.SelectSingleNode("Node") as XmlElement;
-
-            if (factoryNode == null)
-            {
-                throw new InvalidOperationException("FactoryPanel hierarchy has no root Node.");
-            }
-
-            UIComponent rootPanel = BuildNode(env, env.View.transform, factoryNode);
-
-            if (rootPanel == null)
-            {
-                throw new InvalidOperationException("FactoryPanel root has no supported UIComponent.");
-            }
-
-            rootPanel.gameObject.SetActive(true);
-
-            // Change only the imported root's placement.
-            rootPanel.relativePosition = new Vector3(100f, 140f, 0f);
-
-            Debug.Log(
-                "[UI XML] Imported root: " + rootPanel.name +
-                " size=" + rootPanel.size +
-                " components=" +
-                rootPanel.GetComponentsInChildren<UIComponent>(true).Length);
-
-            LogPixelConversion(rootPanel);
-            LogImportedLabelColors(rootPanel);
-            ImportedUIDiagnostics.Run(rootPanel);
-            ApplyPendingZOrders();
-            LogTextLayout(rootPanel);
-
-            ApplyReferences();
-
-            if (live)
-            {
-                Dictionary<UIComponent, Vector3> placed = new Dictionary<UIComponent, Vector3>();
-                foreach (KeyValuePair<UIComponent, XmlElement> entry in liveLayout) placed[entry.Key] = entry.Key.relativePosition;
-
-                foreach (string name in new string[] { "anchor", "autoSize", "autoHeight", "autoFitChildrenHorizontally", "autoFitChildrenVertically", "autoLayout" })
-                {
-                    foreach (KeyValuePair<UIComponent, XmlElement> entry in liveLayout)
-                    {
-                        XmlElement e = entry.Value.SelectSingleNode("Property[@name='" + name + "']") as XmlElement;
-                        PropertyInfo p = e == null ? null : entry.Key.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
-                        if (p != null && p.CanWrite) p.SetValue(entry.Key, ParseValue(p.PropertyType, e.InnerText), null);
-                    }
-                }
-
-                // Turning on an anchor can move a control whose parent has not been laid out yet.
-                for (int pass = 0; pass < 3; pass++)
-                foreach (KeyValuePair<UIComponent, XmlElement> entry in liveLayout)
-                    if ((entry.Key.relativePosition - placed[entry.Key]).sqrMagnitude > 1f) entry.Key.relativePosition = placed[entry.Key];
-            }
-
-            liveLayout.Clear();
-
-            return rootPanel;
+            RestoreOrder();
+            RestoreLinks();
+            if (live) RestoreAutomaticLayout();
+            made.Clear();
+            return panel;
         }
 
-        /// <summary>Links such as a slider's thumb or a check box's tick, then the fill sprite the exporter leaves out.</summary>
-        private static void ApplyReferences()
+        private static XmlElement FindPanel(XmlElement root, string role, string xmlPath)
         {
-            Dictionary<string, UIComponent> byId = new Dictionary<string, UIComponent>();
-            foreach (KeyValuePair<UIComponent, XmlElement> entry in liveLayout) byId[entry.Value.GetAttribute("id")] = entry.Key;
-
-            foreach (KeyValuePair<UIComponent, XmlElement> entry in liveLayout)
+            if (root.Name != RootName)
+                throw new InvalidOperationException("Expected root element <" + RootName + "> in " + xmlPath + ", but found " + root.Name);
+            foreach (XmlElement hierarchy in root.SelectNodes("Hierarchy"))
             {
-                foreach (XmlNode node in entry.Value.SelectNodes("Reference"))
-                {
-                    XmlElement reference = (XmlElement)node;
-                    PropertyInfo p = entry.Key.GetType().GetProperty(reference.GetAttribute("name"), BindingFlags.Instance | BindingFlags.Public);
-                    UIComponent target;
-                    if (p != null && p.CanWrite && byId.TryGetValue(reference.GetAttribute("target"), out target) && p.PropertyType.IsInstanceOfType(target)) p.SetValue(entry.Key, target, null);
-                }
-
-                UIProgressBar bar = entry.Key as UIProgressBar;
-                if (bar != null && string.IsNullOrEmpty(bar.progressSprite) && bar.atlas != null)
-                {
-                    foreach (string suffix in new string[] { "FillGrey", "Fill" })
-                    {
-                        if (bar.atlas[bar.backgroundSprite + suffix] == null) continue;
-                        bar.progressSprite = bar.backgroundSprite + suffix;
-                        break;
-                    }
-                }
+                if (hierarchy.GetAttribute("role") != role) continue;
+                XmlNode node = hierarchy.SelectSingleNode("Node");
+                if (node == null) throw new InvalidOperationException("The hierarchy " + role + " has no root Node.");
+                return (XmlElement)node;
             }
+            throw new InvalidOperationException("There is no hierarchy " + role + " in " + xmlPath);
         }
 
-        private static XmlElement FindHierarchy(XmlElement root, string role)
-        {
-            foreach (XmlNode node in root.SelectNodes("Hierarchy"))
-            {
-                XmlElement element = node as XmlElement;
+        // ------------------------------------------------------------------ sprites
 
-                if (element != null && element.GetAttribute("role") == role)
-                {
-                    return element;
-                }
+        private static Dictionary<string, UITextureAtlas> LoadAtlases(XmlElement root, string folder)
+        {
+            Dictionary<string, UITextureAtlas> loaded = new Dictionary<string, UITextureAtlas>();
+            foreach (XmlElement element in root.SelectNodes("Atlases/Atlas"))
+            {
+                string id = element.GetAttribute("id");
+                string picture = element.GetAttribute("texture");
+                if (id.Length == 0 || picture.Length == 0) continue;
+                UITextureAtlas atlas = LoadAtlas(element, Path.Combine(folder, picture));
+                if (atlas != null) loaded[id] = atlas;
+            }
+            return loaded;
+        }
+
+        private static UITextureAtlas LoadAtlas(XmlElement element, string picture)
+        {
+            if (!File.Exists(picture))
+            {
+                Debug.LogWarning("[UI XML] Atlas texture missing: " + picture);
+                return null;
             }
 
+            Texture2D texture = new Texture2D(2, 2);
+            if (!texture.LoadImage(File.ReadAllBytes(picture)))
+            {
+                Debug.LogWarning("[UI XML] Could not decode atlas texture: " + picture);
+                return null;
+            }
+
+            UITextureAtlas atlas = GameAtlases.Create(element.GetAttribute("name"), texture);
+            foreach (XmlElement sprite in element.SelectNodes("Sprite"))
+            {
+                string border = sprite.GetAttribute("border");
+                RectOffset offset = border.Length > 0 ? ValueParser.RectOffset(border) : new RectOffset();
+                GameAtlases.AddSprite(atlas, texture, sprite.GetAttribute("name"), ValueParser.Rect(sprite.GetAttribute("region")), offset);
+            }
+            Debug.Log("[UI XML] Loaded atlas " + picture + " size=" + texture.width + "x" + texture.height + " sprites=" + atlas.sprites.Count);
+            return atlas;
+        }
+
+        // ------------------------------------------------------------------ objects
+
+        /// <summary>Makes an object with its children. Returns its first UI component, or null when it has none.</summary>
+        private static UIComponent BuildNode(UIEnvironment env, Transform parent, XmlElement node)
+        {
+            string name = node.GetAttribute("name");
+            UIComponent first = null;
+            foreach (XmlElement element in node.SelectNodes("UIComponent"))
+            {
+                Type type = FindComponentType(element.GetAttribute("type"));
+                if (type == null)
+                {
+                    Debug.LogWarning("[UI XML] Unsupported UIComponent: " + element.GetAttribute("type"));
+                    continue;
+                }
+
+                UIComponent component = first == null
+                    ? AddObject(env, parent, name, type)
+                    : first.gameObject.AddComponent(type) as UIComponent;
+                if (component == null) continue;
+                if (first == null) first = component;
+                SetUp(env, component, element);
+            }
+
+            GameObject owner = first != null ? first.gameObject : AddEmptyObject(parent, name);
+            foreach (XmlElement child in node.SelectNodes("Node")) BuildNode(env, owner.transform, child);
+            Place(env, owner.transform, node);
+            owner.SetActive(!string.Equals(node.GetAttribute("active"), "False", StringComparison.OrdinalIgnoreCase));
+            return first;
+        }
+
+        private static UIComponent AddObject(UIEnvironment env, Transform parent, string name, Type type)
+        {
+            UIComponent parentComponent = parent.GetComponent<UIComponent>();
+            UIComponent component;
+            if (parentComponent != null) component = parentComponent.AddUIComponent(type);
+            else if (parent == env.View.transform) component = env.View.AddUIComponent(type);
+            else component = AddEmptyObject(parent, name).AddComponent(type) as UIComponent;
+
+            if (component == null) throw new InvalidOperationException("Could not create " + type.FullName);
+            component.gameObject.name = name;
+            return component;
+        }
+
+        private static GameObject AddEmptyObject(Transform parent, string name)
+        {
+            GameObject empty = new GameObject(name);
+            empty.transform.SetParent(parent, false);
+            return empty;
+        }
+
+        private static void Place(UIEnvironment env, Transform transform, XmlElement node)
+        {
+            string stored = node.GetAttribute("position");
+            if (stored.Length > 0)
+            {
+                Vector3 inGame = ValueParser.Vector3(stored);
+                float scale = env.View.PixelsToUnits() * GamePixelsPerUnit;
+                transform.localPosition = new Vector3(inGame.x * scale, inGame.y * scale, inGame.z);
+            }
+            string rotation = node.GetAttribute("rotation");
+            if (rotation.Length > 0) transform.localRotation = ValueParser.Quaternion(rotation);
+            string size = node.GetAttribute("scale");
+            if (size.Length > 0) transform.localScale = ValueParser.Vector3(size);
+        }
+
+        private static Type FindComponentType(string name)
+        {
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type type = assembly.GetType(name);
+                if (type != null && typeof(UIComponent).IsAssignableFrom(type) && !type.IsAbstract) return type;
+            }
             return null;
         }
 
-        private static Dictionary<string, UITextureAtlas> LoadAtlases(XmlDocument document, string exportFolder)
+        // ------------------------------------------------------------------ properties
+
+        private static void SetUp(UIEnvironment env, UIComponent component, XmlElement element)
         {
-            Dictionary<string, UITextureAtlas> atlases = new Dictionary<string, UITextureAtlas>();
+            made.Add(new Made { Component = component, Xml = element });
+            SetProperty(component, "font", env.DefaultFont);
+            UITextureAtlas atlas;
+            if (atlases.TryGetValue(element.GetAttribute("atlas"), out atlas)) SetProperty(component, "atlas", atlas);
 
-            foreach (XmlNode atlasNode in document.SelectNodes("/FactoryUiExport/Atlases/Atlas"))
-            {
-                XmlElement atlasElement = atlasNode as XmlElement;
+            component.anchor = UIAnchorStyle.None;
+            SetProperty(component, "autoSize", false);
+            SetProperty(component, "autoHeight", false);
+            foreach (XmlElement property in element.SelectNodes("Property")) Restore(component, property.GetAttribute("name"), property.InnerText);
 
-                if (atlasElement == null)
-                {
-                    continue;
-                }
-
-                string atlasId = atlasElement.GetAttribute("id");
-                string textureName = atlasElement.GetAttribute("texture");
-
-                if (string.IsNullOrEmpty(atlasId) || string.IsNullOrEmpty(textureName))
-                {
-                    continue;
-                }
-
-                string texturePath = Path.Combine(exportFolder, textureName);
-
-                if (!File.Exists(texturePath))
-                {
-                    Debug.LogWarning("[UI XML] Atlas texture missing: " + texturePath);
-                    continue;
-                }
-
-                Texture2D texture = new Texture2D(2, 2);
-
-                if (!texture.LoadImage(File.ReadAllBytes(texturePath)))
-                {
-                    Debug.LogWarning("[UI XML] Could not decode atlas texture: " + texturePath);
-                    continue;
-                }
-
-                UITextureAtlas atlas = ScriptableObject.CreateInstance<UITextureAtlas>();
-
-                atlas.name = atlasElement.GetAttribute("name");
-
-                UIEnvironment env = UIEnvironment.Instance;
-
-                if (env == null || env.DefaultAtlas == null || env.DefaultAtlas.material == null)
-                {
-                    throw new InvalidOperationException("The harness default atlas material is not ready.");
-                }
-
-                atlas.material = new Material(env.DefaultAtlas.material);
-                atlas.material.mainTexture = texture;
-
-                texture.filterMode = FilterMode.Bilinear;
-                texture.wrapMode = TextureWrapMode.Clamp;
-
-                foreach (XmlNode spriteNode in atlasElement.SelectNodes("Sprite"))
-                {
-                    XmlElement spriteElement = spriteNode as XmlElement;
-
-                    if (spriteElement == null)
-                    {
-                        continue;
-                    }
-
-                    UITextureAtlas.SpriteInfo info = new UITextureAtlas.SpriteInfo
-                    {
-                        name = spriteElement.GetAttribute("name"),
-                        texture = texture,
-                        region = ParseRect(spriteElement.GetAttribute("region"))
-                    };
-
-                    string border = spriteElement.GetAttribute("border");
-
-                    if (!string.IsNullOrEmpty(border))
-                    {
-                        info.border = ParseRectOffset(border);
-                    }
-
-                    // The game asks this texture only for the size of the sprite.
-                    info.texture = new Texture2D(Mathf.Max(1, Mathf.RoundToInt(info.region.width * texture.width)), Mathf.Max(1, Mathf.RoundToInt(info.region.height * texture.height)), TextureFormat.Alpha8, false);
-                    GamePanelLoader.Register(info.texture, texture, info.region);
-                    atlas.sprites.Add(info);
-                }
-
-                atlases[atlasId] = atlas;
-
-                Debug.Log(
-                    "[UI XML] Loaded atlas " + atlasId +
-                    " from " + texturePath +
-                    " size=" + texture.width + "x" + texture.height +
-                    " sprites=" + atlas.sprites.Count +
-                    " shader=" + atlas.material.shader.name);
-            }
-
-            return atlases;
+            // Again at the end: other properties can change it.
+            string size = StoredValue(element, "size");
+            if (size != null) component.size = ValueParser.Vector2(size);
         }
 
-        private static UIComponent BuildNode(UIEnvironment env, Transform parent, XmlElement nodeElement)
+        private static void Restore(UIComponent component, string name, string text)
         {
-            GameObject go = null;
-            UIComponent primary = null;
-
-            foreach (XmlNode node in nodeElement.SelectNodes("UIComponent"))
+            if (name.Length == 0 || name == "zOrder" || name == "relativePosition") return;
+            if (Array.IndexOf(automaticLayout, name) >= 0)
             {
-                XmlElement componentElement = node as XmlElement;
-
-                if (componentElement == null)
-                {
-                    continue;
-                }
-
-                string typeName = componentElement.GetAttribute("type");
-                Type type = FindUIComponentType(typeName);
-
-                if (type == null || type.IsAbstract)
-                {
-                    Debug.LogWarning("[UI XML] Unsupported UIComponent: " + typeName);
-                    continue;
-                }
-
-                UIComponent component;
-
-                if (go == null)
-                {
-                    UIComponent parentComponent = parent.GetComponent<UIComponent>();
-
-                    if (parentComponent != null)
-                    {
-                        component = parentComponent.AddUIComponent(type);
-                    }
-                    else if (parent == env.View.transform)
-                    {
-                        component = env.View.AddUIComponent(type);
-                    }
-                    else
-                    {
-                        go = new GameObject(nodeElement.GetAttribute("name"));
-                        go.transform.SetParent(parent, false);
-                        component = go.AddComponent(type) as UIComponent;
-                    }
-
-                    if (component == null)
-                    {
-                        throw new InvalidOperationException("Could not create " + typeName);
-                    }
-
-                    go = component.gameObject;
-                    primary = component;
-                    go.name = nodeElement.GetAttribute("name");
-                }
-                else
-                {
-                    component = go.AddComponent(type) as UIComponent;
-
-                    if (component == null)
-                    {
-                        continue;
-                    }
-                }
-
-                // Keep your existing font assignment here.
-                PropertyInfo fontProperty = type.GetProperty("font", BindingFlags.Instance | BindingFlags.Public);
-
-                if (fontProperty != null && fontProperty.CanWrite && env.DefaultFont != null && fontProperty.PropertyType.IsInstanceOfType(env.DefaultFont))
-                {
-                    fontProperty.SetValue(component, env.DefaultFont, null);
-                }
-
-                // Keep your atlas assignment.
-                string atlasId = componentElement.GetAttribute("atlas");
-                UITextureAtlas atlas;
-
-                if (!string.IsNullOrEmpty(atlasId) && m_Atlases.TryGetValue(atlasId, out atlas))
-                {
-                    SetAtlas(component, atlas);
-                }
-
-                liveLayout.Add(new KeyValuePair<UIComponent, XmlElement>(component, componentElement));
-                component.anchor = UIAnchorStyle.None;
-
-                SetBooleanProperty(component, "autoSize", false);
-                SetBooleanProperty(component, "autoHeight", false);
-
-                foreach (XmlNode propertyNode in componentElement.SelectNodes("Property"))
-                {
-                    XmlElement property = propertyNode as XmlElement;
-                    if (property == null)
-                    { 
-                        continue; 
-                    }
-
-                    string propertyName = property.GetAttribute("name");
-                    string propertyValue = property.InnerText;
-
-                    if (propertyName == "zOrder")
-                    {
-                        int zOrder;
-
-                        if (int.TryParse(propertyValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out zOrder))
-                        {
-                            pendingZOrders.Add(new PendingZOrder
-                            {
-                                Component = component,
-                                Value = zOrder
-                            });
-                        }
-                        else
-                        {
-                            Debug.LogWarning("[UI XML] Invalid zOrder for " + component.name + ": " + propertyValue);
-                        }
-
-                        continue;
-                    }
-
-                    ApplyProperty(component, propertyName, propertyValue);
-                }
-
-                XmlElement sizeProperty = componentElement.SelectSingleNode("Property[@name='size']") as XmlElement;
-
-                if (sizeProperty != null)
-                {
-                    component.size = ParseVector2(sizeProperty.InnerText);
-                }
-            }
-
-            // Preserve nodes that contain no UIComponent.
-            if (go == null)
-            {
-                go = new GameObject(nodeElement.GetAttribute("name"));
-                go.transform.SetParent(parent, false);
-            }
-
-            foreach (XmlNode childNode in nodeElement.SelectNodes("Node"))
-            {
-                XmlElement child = childNode as XmlElement;
-
-                if (child != null)
-                {
-                    BuildNode(env, go.transform, child);
-                }
-            }
-
-            string position = nodeElement.GetAttribute("position");
-            string rotation = nodeElement.GetAttribute("rotation");
-            string scale = nodeElement.GetAttribute("scale");
-
-            // The export uses the game scale: 1/540 transform units per UI pixel (1080-high canvas).
-            float positionMultiplier = env.View.PixelsToUnits() * 540f;
-
-            if (!string.IsNullOrEmpty(position))
-            {
-                Vector3 importedPosition = ParseVector3(position);
-
-                go.transform.localPosition = new Vector3(
-                    importedPosition.x * positionMultiplier,
-                    importedPosition.y * positionMultiplier,
-                    importedPosition.z);
-            }
-
-            if (!string.IsNullOrEmpty(rotation))
-            {
-                Vector4 q = ParseVector4(rotation);
-                go.transform.localRotation = new Quaternion(q.x, q.y, q.z, q.w);
-            }
-
-            if (!string.IsNullOrEmpty(scale))
-            {
-                go.transform.localScale = ParseVector3(scale);
-            }
-
-            go.SetActive(!string.Equals(nodeElement.GetAttribute("active"), "False", StringComparison.OrdinalIgnoreCase));
-
-            return primary;
-        }
-
-        private static void ApplyProperty(UIComponent component, string name, string text)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return;
-            }
-
-            // Snapshot mode: use exported Node transforms and explicit sizes.
-            // Do not restore behaviours that can move or resize the controls.
-            if (name == "anchor" || name == "relativePosition")
-            {
-                return;
-            }
-
-            if (name == "autoLayout" ||
-                name == "autoFitChildrenHorizontally" ||
-                name == "autoFitChildrenVertically" ||
-                name == "autoSize" ||
-                name == "autoHeight")
-            {
-                PropertyInfo automaticProperty = component.GetType().GetProperty(
-                    name,
-                    BindingFlags.Instance | BindingFlags.Public);
-
-                if (automaticProperty != null &&
-                    automaticProperty.CanWrite &&
-                    automaticProperty.PropertyType == typeof(bool))
-                {
-                    automaticProperty.SetValue(component, false, null);
-                }
-
+                if (name != "anchor") SetProperty(component, name, false);
                 return;
             }
 
             UIMultiStateButton multiState = component as UIMultiStateButton;
+            if (multiState != null && SetStateSprite(multiState, name, text)) return;
 
-            if (multiState != null && SetMultiStateSprite(multiState, name, text))
-            {
-                return;
-            }
-
-            PropertyInfo property = component.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
-
-            if (property == null || !property.CanWrite)
-            {
-                return;
-            }
-
+            PropertyInfo property = component.GetType().GetProperty(name);
+            if (property == null || !property.CanWrite || !ValueParser.CanParse(property.PropertyType)) return;
             try
             {
                 UITextField textField = component as UITextField;
-
-                if (name == "text" && textField != null)
-                {
-                    RestoreTextFieldText(textField, text);
-                    return;
-                }
-
-                object value = ParseValue(property.PropertyType, text);
-
-                if (value == null)
-                {
-                    return;
-                }
-
-                property.SetValue(component, value, null);
+                if (textField != null && name == "text") SetText(textField, text);
+                else property.SetValue(component, ValueParser.Parse(property.PropertyType, text), null);
             }
-            catch (Exception exception)
+            catch (Exception e)
             {
-                Exception cause = exception;
-
-                while (cause is TargetInvocationException &&
-                       cause.InnerException != null)
-                {
-                    cause = cause.InnerException;
-                }
-
-                Debug.LogWarning(
-                    "[UI XML] Could not apply " +
-                    component.GetType().Name + "." + name +
-                    " on object '" + component.gameObject.name + "'" +
-                    "\n" + cause.ToString());
+                Exception cause = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+                Debug.LogWarning("[UI XML] Could not apply " + component.GetType().Name + "." + name + " on '" + component.name + "'\n" + cause);
             }
+        }
+
+        /// <summary>Does nothing when the component has no such property, or one of another type.</summary>
+        private static void SetProperty(UIComponent component, string name, object value)
+        {
+            PropertyInfo property = component.GetType().GetProperty(name);
+            if (property != null && property.CanWrite && property.PropertyType.IsInstanceOfType(value)) property.SetValue(component, value, null);
+        }
+
+        private static string StoredValue(XmlElement element, string property)
+        {
+            XmlNode stored = element.SelectSingleNode("Property[@name='" + property + "']");
+            return stored == null ? null : stored.InnerText;
+        }
+
+        /// <summary>The property would tell the mod that the user has typed.</summary>
+        private static void SetText(UITextField field, string text)
+        {
+            Members.Field(field.GetType(), "m_Text").SetValue(field, text);
+            field.Invalidate();
         }
 
         /// <summary>
         /// normalBgSprite and friends are read-only on UIMultiStateButton: they show the sprite set of the
         /// active state. The export holds that one state, so restore it as state 0.
         /// </summary>
-        private static bool SetMultiStateSprite(UIMultiStateButton button, string name, string sprite)
+        private static bool SetStateSprite(UIMultiStateButton button, string property, string sprite)
         {
-            bool background = name.EndsWith("BgSprite", StringComparison.Ordinal);
-
-            if (!background && !name.EndsWith("FgSprite", StringComparison.Ordinal))
-            {
-                return false;
-            }
+            const string background = "BgSprite", foreground = "FgSprite";
+            bool isBackground = property.EndsWith(background, StringComparison.Ordinal);
+            if (!isBackground && !property.EndsWith(foreground, StringComparison.Ordinal)) return false;
 
             // Unset when the button is created from code, and the button fails to draw without it.
             if (button.spritePadding == null) button.spritePadding = new RectOffset();
-
             if (button.backgroundSprites.Count == 0) button.backgroundSprites.AddState();
             if (button.foregroundSprites.Count == 0) button.foregroundSprites.AddState();
 
-            UIMultiStateButton.SpriteSet set = background ? button.backgroundSprites[0] : button.foregroundSprites[0];
-
-            switch (name.Substring(0, name.Length - "BgSprite".Length))
+            UIMultiStateButton.SpriteSet sprites = isBackground ? button.backgroundSprites[0] : button.foregroundSprites[0];
+            switch (property.Substring(0, property.Length - background.Length))
             {
-                case "normal": set.normal = sprite; break;
-                case "hovered": set.hovered = sprite; break;
-                case "pressed": set.pressed = sprite; break;
-                case "focused": set.focused = sprite; break;
-                case "disabled": set.disabled = sprite; break;
+                case "normal": sprites.normal = sprite; break;
+                case "hovered": sprites.hovered = sprite; break;
+                case "pressed": sprites.pressed = sprite; break;
+                case "focused": sprites.focused = sprite; break;
+                case "disabled": sprites.disabled = sprite; break;
             }
-
             button.Invalidate();
             return true;
         }
 
-        private static object ParseValue(Type targetType, string text)
+        // ------------------------------------------------------------------ when all components are there
+
+        /// <summary>From the back to the front, because setting one moves the others.</summary>
+        private static void RestoreOrder()
         {
-            if (targetType == typeof(string))
+            List<KeyValuePair<int, UIComponent>> order = new List<KeyValuePair<int, UIComponent>>();
+            foreach (Made entry in made)
             {
-                return text;
+                string stored = StoredValue(entry.Xml, "zOrder");
+                if (stored != null) order.Add(new KeyValuePair<int, UIComponent>(int.Parse(stored), entry.Component));
             }
-
-            if (targetType == typeof(bool))
-            {
-                return bool.Parse(text);
-            }
-
-            if (targetType == typeof(int))
-            {
-                return int.Parse(text, CultureInfo.InvariantCulture);
-            }
-
-            if (targetType == typeof(float))
-            {
-                return float.Parse(text, CultureInfo.InvariantCulture);
-            }
-
-            if (targetType == typeof(double))
-            {
-                return double.Parse(text, CultureInfo.InvariantCulture);
-            }
-
-            if (targetType == typeof(Vector2))
-            {
-                return ParseVector2(text);
-            }
-
-            if (targetType == typeof(Vector3))
-            {
-                return ParseVector3(text);
-            }
-
-            if (targetType == typeof(Vector4))
-            {
-                return ParseVector4(text);
-            }
-
-            if (targetType == typeof(Rect))
-            {
-                return ParseRect(text);
-            }
-
-            if (targetType == typeof(RectOffset))
-            {
-                return ParseRectOffset(text);
-            }
-
-            if (targetType == typeof(Color))
-            {
-                return ParseColor(text);
-            }
-
-            if (targetType == typeof(Color32))
-            {
-                Color color = ParseColor(text);
-                return new Color32((byte)color.r, (byte)color.g, (byte)color.b, (byte)color.a);
-            }
-
-            if (targetType.IsEnum)
-            {
-                return Enum.Parse(targetType, text);
-            }
-
-            return null;
+            order.Sort(delegate (KeyValuePair<int, UIComponent> a, KeyValuePair<int, UIComponent> b) { return a.Key.CompareTo(b.Key); });
+            foreach (KeyValuePair<int, UIComponent> entry in order) entry.Value.zOrder = entry.Key;
         }
 
-        private static Type FindUIComponentType(string typeName)
+        /// <summary>Links such as a slider's thumb or a check box's tick, then the fill sprite the exporter leaves out.</summary>
+        private static void RestoreLinks()
         {
-            if (string.IsNullOrEmpty(typeName))
-            {
-                return null;
-            }
+            Dictionary<string, UIComponent> byId = new Dictionary<string, UIComponent>();
+            foreach (Made entry in made) byId[entry.Xml.GetAttribute("id")] = entry.Component;
 
-            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (Made entry in made)
             {
-                Type type = assembly.GetType(typeName);
-
-                if (type != null && typeof(UIComponent).IsAssignableFrom(type))
+                foreach (XmlElement link in entry.Xml.SelectNodes("Reference"))
                 {
-                    return type;
+                    UIComponent target;
+                    if (byId.TryGetValue(link.GetAttribute("target"), out target)) SetProperty(entry.Component, link.GetAttribute("name"), target);
                 }
+                UIProgressBar bar = entry.Component as UIProgressBar;
+                if (bar != null && bar.atlas != null && string.IsNullOrEmpty(bar.progressSprite)) FindProgressSprite(bar);
             }
-
-            return null;
         }
 
-        private static Vector2 ParseVector2(string text)
+        private static void FindProgressSprite(UIProgressBar bar)
         {
-            string[] parts = text.Split(',');
-
-            return new Vector2(
-                float.Parse(parts[0], CultureInfo.InvariantCulture),
-                float.Parse(parts[1], CultureInfo.InvariantCulture));
-        }
-
-        private static Vector3 ParseVector3(string text)
-        {
-            string[] parts = text.Split(',');
-
-            return new Vector3(
-                float.Parse(parts[0], CultureInfo.InvariantCulture),
-                float.Parse(parts[1], CultureInfo.InvariantCulture),
-                float.Parse(parts[2], CultureInfo.InvariantCulture));
-        }
-
-        private static Vector4 ParseVector4(string text)
-        {
-            string[] parts = text.Split(',');
-
-            return new Vector4(
-                float.Parse(parts[0], CultureInfo.InvariantCulture),
-                float.Parse(parts[1], CultureInfo.InvariantCulture),
-                float.Parse(parts[2], CultureInfo.InvariantCulture),
-                float.Parse(parts[3], CultureInfo.InvariantCulture));
-        }
-
-        private static Rect ParseRect(string text)
-        {
-            string[] parts = text.Split(',');
-
-            return new Rect(
-                float.Parse(parts[0], CultureInfo.InvariantCulture),
-                float.Parse(parts[1], CultureInfo.InvariantCulture),
-                float.Parse(parts[2], CultureInfo.InvariantCulture),
-                float.Parse(parts[3], CultureInfo.InvariantCulture));
-        }
-
-        private static RectOffset ParseRectOffset(string text)
-        {
-            string[] parts = text.Split(',');
-
-            return new RectOffset(
-                int.Parse(parts[0], CultureInfo.InvariantCulture),
-                int.Parse(parts[1], CultureInfo.InvariantCulture),
-                int.Parse(parts[2], CultureInfo.InvariantCulture),
-                int.Parse(parts[3], CultureInfo.InvariantCulture));
-        }
-
-        private static Color ParseColor(string text)
-        {
-            string[] parts = text.Split(',');
-
-            return new Color(
-                float.Parse(parts[0], CultureInfo.InvariantCulture),
-                float.Parse(parts[1], CultureInfo.InvariantCulture),
-                float.Parse(parts[2], CultureInfo.InvariantCulture),
-                float.Parse(parts[3], CultureInfo.InvariantCulture));
-        }
-
-        private static void SetAtlas(UIComponent component, UITextureAtlas atlas)
-        {
-            PropertyInfo property = component.GetType().GetProperty("atlas", BindingFlags.Instance | BindingFlags.Public);
-
-            if (property == null || !property.CanWrite)
+            foreach (string suffix in new string[] { "FillGrey", "Fill" })
             {
+                if (bar.atlas[bar.backgroundSprite + suffix] == null) continue;
+                bar.progressSprite = bar.backgroundSprite + suffix;
                 return;
             }
-
-            if (!typeof(UITextureAtlas).IsAssignableFrom(property.PropertyType))
-            {
-                return;
-            }
-
-            property.SetValue(component, atlas, null);
         }
 
-        private static void RestoreTextFieldText(UITextField textField, string text)
+        private static void RestoreAutomaticLayout()
         {
-            FieldInfo field = null;
+            Dictionary<UIComponent, Vector3> places = new Dictionary<UIComponent, Vector3>();
+            foreach (Made entry in made) places[entry.Component] = entry.Component.relativePosition;
 
-            for (Type type = textField.GetType();
-                 type != null;
-                 type = type.BaseType)
+            foreach (string name in automaticLayout)
             {
-                field = type.GetField(
-                    "m_Text",
-                    BindingFlags.Instance |
-                    BindingFlags.NonPublic |
-                    BindingFlags.Public |
-                    BindingFlags.DeclaredOnly);
-
-                if (field != null)
+                foreach (Made entry in made)
                 {
-                    break;
+                    string stored = StoredValue(entry.Xml, name);
+                    PropertyInfo property = stored == null ? null : entry.Component.GetType().GetProperty(name);
+                    if (property == null || !property.CanWrite) continue;
+                    property.SetValue(entry.Component, ValueParser.Parse(property.PropertyType, stored), null);
                 }
             }
 
-            if (field == null || field.FieldType != typeof(string))
+            // Turning on an anchor can move a control whose parent has not been laid out yet. Moving one back can move its children.
+            for (int pass = 0; pass < 3; pass++)
             {
-                throw new MissingFieldException(
-                    textField.GetType().FullName,
-                    "m_Text");
-            }
-
-            field.SetValue(textField, text ?? string.Empty);
-            textField.Invalidate();
-        }
-
-        private static void LogPixelConversion(UIComponent parent)
-        {
-            UIPanel probe = parent.AddUIComponent(typeof(UIPanel)) as UIPanel;
-
-            probe.name = "PixelConversionProbe";
-            probe.anchor = UIAnchorStyle.None;
-            probe.pivot = UIPivotPoint.TopLeft;
-            probe.size = new Vector2(1f, 1f);
-            probe.isInteractive = false;
-
-            probe.relativePosition = Vector3.zero;
-            Vector3 start = probe.transform.localPosition;
-
-            probe.relativePosition = new Vector3(100f, 100f, 0f);
-            Vector3 end = probe.transform.localPosition;
-
-            Vector3 delta = end - start;
-
-            Debug.Log(
-                "[UI XML Scale] 100 UI pixels gives local delta=" +
-                delta.ToString("F9") +
-                " | X units per pixel=" +
-                (Mathf.Abs(delta.x) / 100f).ToString(
-                    "R", CultureInfo.InvariantCulture) +
-                " | Y units per pixel=" +
-                (Mathf.Abs(delta.y) / 100f).ToString(
-                    "R", CultureInfo.InvariantCulture));
-
-            UnityEngine.Object.Destroy(probe.gameObject);
-        }
-
-        private static void LogImportedLabelColors(UIComponent root)
-        {
-            foreach (UILabel label in root.GetComponentsInChildren<UILabel>(true))
-            {
-                if (label.text != "MATERIAL COST" && label.text != "PRODUCTION VALUE" && label.text != "Raw Forest Products")
+                foreach (Made entry in made)
                 {
-                    continue;
+                    Vector3 place = places[entry.Component];
+                    bool hasMoved = (entry.Component.relativePosition - place).sqrMagnitude > 1f;
+                    if (hasMoved) entry.Component.relativePosition = place;
                 }
-
-                Color32 textColor = label.textColor;
-                Color32 color = label.color;
-
-                Debug.Log(
-                    "[UI XML Text] object=" + label.gameObject.name +
-                    " text=\"" + label.text + "\"" +
-                    " textColor=" +
-                    textColor.r + "," +
-                    textColor.g + "," +
-                    textColor.b + "," +
-                    textColor.a +
-                    " componentColor=" +
-                    color.r + "," +
-                    color.g + "," +
-                    color.b + "," +
-                    color.a +
-                    " enabled=" + label.isEnabled +
-                    " size=" + label.size +
-                    " textScale=" + label.textScale +
-                    " font=" +
-                    (label.font == null ? "(none)" : label.font.name));
-            }
-        }
-
-        private static void SetBooleanProperty(UIComponent component, string name, bool value)
-        {
-            PropertyInfo property = component.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
-
-            if (property != null && property.CanWrite && property.PropertyType == typeof(bool))
-            {
-                property.SetValue(component, value, null);
-            }
-        }
-
-        private static void ApplyPendingZOrders()
-        {
-            pendingZOrders.Sort(delegate (PendingZOrder a, PendingZOrder b)
-            {
-                return a.Value.CompareTo(b.Value);
-            });
-
-            foreach (PendingZOrder entry in pendingZOrders)
-            {
-                if (entry.Component == null)
-                { 
-                    continue; 
-                }
-                entry.Component.zOrder = entry.Value;
-            }
-
-            pendingZOrders.Clear();
-        }
-
-        private static void LogTextLayout(UIComponent root)
-        {
-            foreach (UILabel label in
-                root.GetComponentsInChildren<UILabel>(true))
-            {
-                bool selected =
-                    label.text == "On/off" ||
-                    label.text == "MATERIAL COST" ||
-                    label.text == "PRODUCTION VALUE" ||
-                    label.text == "Raw Forest Products" ||
-                    (label.text != null && label.text.Contains("999"));
-
-                if (!selected)
-                    continue;
-
-                RectOffset p = label.padding;
-
-                Debug.Log(
-                    "[UI XML Text Layout]" +
-                    " object=" + label.name +
-                    " parent=" +
-                        (label.parent == null ? "(none)" : label.parent.name) +
-                    " text=\"" + label.text + "\"" +
-                    " relativePosition=" + label.relativePosition +
-                    " size=" + label.size +
-                    " textScale=" + label.textScale +
-                    " verticalAlignment=" + label.verticalAlignment +
-                    " wordWrap=" + label.wordWrap +
-                    " autoSize=" + label.autoSize +
-                    " autoHeight=" + label.autoHeight +
-                    " padding=" +
-                        p.left + "," + p.right + "," +
-                        p.top + "," + p.bottom);
             }
         }
     }
