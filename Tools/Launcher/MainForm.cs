@@ -488,17 +488,42 @@ public class MainForm : Form
         if (!setUp || current == null || busy) return;
         using var pick = new SaveFileDialog { Filter = "Picture|*.png", FileName = current.title + ".png" };
         if (pick.ShowDialog(this) != DialogResult.OK) return;
-        busy = true; Say("Making the picture...");
-        var full = Path.Combine(Path.GetTempPath(), "csl-panel-viewer-picture.png"); var crop = Path.ChangeExtension(full, ".panel.png");
-        Delete(full); Delete(crop);
-        bool own = !current.InGameScenario;
+        busy = true;
+        Say("Making the picture...");
+        try { await WritePicture(pick.FileName); }
+        catch (Exception e) { ShowErrors(e.ToString()); Say("The picture could not be saved, see below."); }
+        finally { busy = false; }
+        if (again) Open();      // another panel was picked in the meantime
+    }
+
+    async Task WritePicture(string target)
+    {
+        var full = Path.Combine(Path.GetTempPath(), "csl-panel-viewer-picture.png");
+        var crop = Path.ChangeExtension(full, ".panel.png");
+        Delete(full);
+        Delete(crop);
+        bool withMod = Current != null && (!current.OfGame || settings.showMod);
+        bool run = Current != null && (current.OfGame ? settings.showMod : current.startMod);
+        var scenario = current.InGameScenario ? App.GameScenario : Current.ScenarioDll;
+        var also = withMod ? string.Join("|", Also().Select(x => x.Dll)) : "";
         var info = new ProcessStartInfo(App.Viewer) { UseShellExecute = false };
-        foreach (var a in ViewerArgs(Current != null && (!current.OfGame || settings.showMod) ? Current : null, own ? Current.ScenarioDll : App.GameScenario, "picture.log", Current != null && (!current.OfGame || settings.showMod) ? string.Join("|", Also().Select(x => x.Dll)) : "").Concat(new[] { "-batchmode", "-cslOut", full }.Concat(Current != null && (current.OfGame ? settings.showMod : current.startMod) ? new[] { "-cslRun" } : Array.Empty<string>()))) info.ArgumentList.Add(a);
-        using (var p = Process.Start(info)) await p.WaitForExitAsync();
-        var made = File.Exists(crop) ? crop : full;
-        if (File.Exists(made)) { File.Copy(made, pick.FileName, true); Say("Saved " + pick.FileName); } else Say("The picture could not be made.");
-        Delete(full); Delete(crop); Delete(Path.ChangeExtension(full, ".txt"));
-        busy = false;
+        foreach (var a in ViewerArgs(withMod ? Current : null, scenario, "picture.log", also)) info.ArgumentList.Add(a);
+        foreach (var a in new[] { "-batchmode", "-cslOut", full }) info.ArgumentList.Add(a);
+        if (run) info.ArgumentList.Add("-cslRun");
+        try
+        {
+            using (var p = Process.Start(info)) await p.WaitForExitAsync();
+            var made = File.Exists(crop) ? crop : full;
+            if (!File.Exists(made)) { Say("The picture could not be made."); return; }
+            File.Copy(made, target, true);
+            Say("Saved " + target);
+        }
+        finally
+        {
+            Delete(full);
+            Delete(crop);
+            Delete(Path.ChangeExtension(full, ".txt"));
+        }
     }
 
     void OpenFiles()
