@@ -219,7 +219,7 @@ public class MainForm : Form
     async Task<bool> ReadGame()
     {
         UseWaitCursor = true;
-        view.StopCurrent();
+        view.StopAll();
         string error;
         try
         {

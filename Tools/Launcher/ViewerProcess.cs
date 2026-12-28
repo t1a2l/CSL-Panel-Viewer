@@ -39,7 +39,9 @@ static class ViewerProcess
     {
         try
         {
-            if (process != null && !process.HasExited) process.Kill();
+            if (process == null || process.HasExited) return;
+            process.Kill();
+            process.WaitForExit(5000);      // until then Windows does not let anyone replace the files that it uses
         }
         catch (Exception e) when (e is InvalidOperationException or Win32Exception)
         {

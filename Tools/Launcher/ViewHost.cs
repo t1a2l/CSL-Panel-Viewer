@@ -194,17 +194,12 @@ sealed class ViewHost : System.Windows.Forms.Panel
         return true;
     }
 
+    /// <summary>Ends the views, for example to replace files that they use. The last picture stays.</summary>
     public void StopAll()
-    {
-        StopCurrent();
-        DropSpare();
-    }
-
-    /// <summary>Stops the view, for example to copy files that it uses. Its last picture stays.</summary>
-    public void StopCurrent()
     {
         stoppedHere = true;
         ViewerProcess.Stop(current?.Process);
+        DropSpare();
     }
 
     // ---------------------------------------------------------------- the spare view, started as soon as a panel is open so that the next panel opens at once
