@@ -1,0 +1,16 @@
+{
+    "title": "TLM - apply to all hours",
+    "modProject": "C:/Github/TransportLinesManager/TransportLinesManager.csproj",
+    "modDll": "TransportLinesManager.dll",
+    "onlyThesePanels": true,
+    "panels": [
+        {
+            "title": "Bus line, vehicle selection",
+            "fixedArgs": "panel=PublicTransportWorldInfoPanel;variant=Bus line",
+            "startMod": true,
+            "fields": [
+                { "key": "hour", "label": "Selected hour", "example": "17", "hint": "0, 8 or 17" }
+            ]
+        }
+    ]
+}

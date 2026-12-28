@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Shared\Scenario.props" />
+  <ItemGroup>
+    <!-- the city, the bus line and the start of the mod are those of the game's panels -->
+    <Compile Include="..\Game\Scenario.cs" Link="GameScenario.cs" />
+  </ItemGroup>
+</Project>
