@@ -154,7 +154,13 @@ namespace CSLScenario
         static bool Line(Color color, Segment3 segment, float size)
         {
             if (!drawing) return false;
-            var straight = new Bezier3 { a = segment.a, b = Vector3.Lerp(segment.a, segment.b, 0.333f), c = Vector3.Lerp(segment.a, segment.b, 0.667f), d = segment.b };
+            var straight = new Bezier3
+            {
+                a = segment.a,
+                b = Vector3.Lerp(segment.a, segment.b, 0.333f),
+                c = Vector3.Lerp(segment.a, segment.b, 0.667f),
+                d = segment.b,
+            };
             DrawBand(color, straight, size, 0f, 1f);
             return false;
         }

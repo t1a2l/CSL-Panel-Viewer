@@ -3,7 +3,8 @@ using System.Diagnostics;
 
 namespace CSLPanelViewer;
 
-/// <summary>What a view has to be started with: the mod or null, the scenario, whether the mod is switched on, and the DLLs of the mods next to it.</summary>
+/// <summary>What a view has to be started with: the mod or null, the scenario, whether the mod is switched on, and the DLLs of the mods next to
+/// it.</summary>
 record ViewRequest(Mod Mod, string Scenario, bool SwitchOn, string OtherDlls)
 {
     /// <summary>Another text when one of the DLLs was built again.</summary>
@@ -49,7 +50,8 @@ static class ViewerProcess
         }
     }
 
-    /// <summary>A folder for the log that no other view is writing to. Mods put their own log next to it, and two views can be open for a moment.</summary>
+    /// <summary>A folder for the log that no other view is writing to. Mods put their own log next to it, and two views can be open for a
+    /// moment.</summary>
     static string LogFolder(string log)
     {
         for (int i = 1; ; i++)
@@ -77,7 +79,8 @@ static class ViewerProcess
         TempFile.Delete(cropped);
         try
         {
-            using (var process = Start(request, managed, scenarioArgs, "picture.log", "-batchmode", "-cslOut", whole)) await process.WaitForExitAsync();
+            using (var process = Start(request, managed, scenarioArgs, "picture.log", "-batchmode", "-cslOut", whole))
+                await process.WaitForExitAsync();
             var made = File.Exists(cropped) ? cropped : whole;
             if (!File.Exists(made)) return false;
             File.Copy(made, target, true);

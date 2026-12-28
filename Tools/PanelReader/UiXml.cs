@@ -286,7 +286,8 @@ class UiXml
         }
     }
 
-    /// <summary>The sprites of a button for each state of the mouse. A button with several states of its own has a list of them: the first is written.</summary>
+    /// <summary>The sprites of a button for each state of the mouse. A button with several states of its own has a list of them: the first is
+    /// written.</summary>
     static void WriteSpriteSet(Dictionary<string, object> sprites, string suffix, XmlElement control)
     {
         if (sprites.TryGetValue("m_SpriteSetStates", out var states))

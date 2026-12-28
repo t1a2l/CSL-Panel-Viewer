@@ -45,7 +45,12 @@ namespace CSLScenario
         static void SaveFiles()
         {
             foreach (var method in Patcher.Methods(typeof(SavePanel), "SaveGame", "SaveRoutine", "QuickSave", "AutoSave"))
-                Patcher.Before(method, typeof(PanelPatches), method.ReturnType == typeof(void) ? nameof(NoFiles) : method.ReturnType == typeof(bool) ? nameof(NoSave) : nameof(NoRoutine));
+            {
+                var answer = method.ReturnType == typeof(void) ? nameof(NoFiles)
+                    : method.ReturnType == typeof(bool) ? nameof(NoSave)
+                    : nameof(NoRoutine);
+                Patcher.Before(method, typeof(PanelPatches), answer);
+            }
             foreach (var method in Patcher.Methods(typeof(LoadPanel), "LoadRoutine", "QuickLoad"))
                 Patcher.Before(method, typeof(PanelPatches), nameof(NoFiles));
             Patcher.Before(typeof(SavePanel).GetMethod("Snapshot", All), typeof(PanelPatches), nameof(NoRoutine));
@@ -58,11 +63,12 @@ namespace CSLScenario
         {
             foreach (var type in new[] { typeof(NewGamePanel), typeof(NewScenarioGamePanel) })
             {
-                foreach (var method in type.GetMethods(All | BindingFlags.DeclaredOnly).Where(m => m.ReturnType == typeof(void) && m.Name.Contains("Buy")))
+                var methods = type.GetMethods(All | BindingFlags.DeclaredOnly).Where(m => m.ReturnType == typeof(void)).ToList();
+                foreach (var method in methods.Where(m => m.Name.Contains("Buy")))
                     Patcher.Skip(method);
                 foreach (var method in Patcher.Methods(type, "OnMapSelectionChanged", "OnScenarioSelectionChanged", "Refresh"))
                     Patcher.Skip(method);
-                foreach (var method in type.GetMethods(All | BindingFlags.DeclaredOnly).Where(m => m.ReturnType == typeof(void) && m.Name.StartsWith("OnStart")))
+                foreach (var method in methods.Where(m => m.Name.StartsWith("OnStart")))
                     Patcher.Before(method, typeof(PanelPatches), nameof(NoStart));
             }
         }

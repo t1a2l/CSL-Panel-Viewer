@@ -12,7 +12,10 @@ namespace CSLScenario
         const ushort SecondStart = 64;
         const int RacerOnFoot = 4;      // all others drive
 
-        static readonly string[] drivers = { "Alex Morgan", "Robin Hart", "Sam Rivers", "Jamie Stone", "Charlie Reed", "Casey Lane", "Taylor Brooks", "Jordan Field" };
+        static readonly string[] drivers =
+        {
+            "Alex Morgan", "Robin Hart", "Sam Rivers", "Jamie Stone", "Charlie Reed", "Casey Lane", "Taylor Brooks", "Jordan Field",
+        };
 
         public static void Make()
         {
@@ -30,7 +33,9 @@ namespace CSLScenario
             var info = Samples.EventKind<MotorRaceAI>(name, EventManager.EventType.MotorRace, out var ai);
             Field(typeof(PrefabInfo), "m_cachedName").SetValue(info, name);
             ai.m_icon = new Texture2D(1, 1) { name = "" };
-            ai.m_tiers = Enumerable.Range(0, 3).Select(i => new RaceEventAI.TierInfo { m_maxParticipants = 8 + i * 4, m_prizePool = 1500000 * (i + 1) }).ToArray();
+            ai.m_tiers = Enumerable.Range(0, 3)
+                .Select(i => new RaceEventAI.TierInfo { m_maxParticipants = 8 + i * 4, m_prizePool = 1500000 * (i + 1) })
+                .ToArray();
             Samples.AddPrefab(info);
         }
 

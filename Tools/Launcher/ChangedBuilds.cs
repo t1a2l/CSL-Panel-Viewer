@@ -20,7 +20,8 @@ sealed class ChangedBuilds
         scenarioBuilt = false;
     }
 
-    /// <summary>Builds what a panel needs: the mod with those that are loaded next to it, and the mod's own scenario or the sample city. Returns an error, or null.</summary>
+    /// <summary>Builds what a panel needs: the mod with those that are loaded next to it, and the mod's own scenario or the sample city.
+    /// Returns an error, or null.</summary>
     public async Task<string> Build(Mod mod, List<Mod> others, bool ownScenario, Action<string> say)
     {
         var error = mod == null ? null : await BuildMods(mod, others, ownScenario, say);

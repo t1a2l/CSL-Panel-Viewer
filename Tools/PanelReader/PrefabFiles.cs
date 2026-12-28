@@ -2,10 +2,12 @@ using System.Xml;
 
 namespace PanelReader;
 
-/// <summary>Copies the game's own panels with everything that Unity stored in them, so that the viewer can make them again with their own scripts.</summary>
+/// <summary>Copies the game's own panels with everything that Unity stored in them, so that the viewer can make them again with their own
+/// scripts.</summary>
 static class PrefabFiles
 {
-    /// <summary>One file for each panel that the game can open in a city, the parts and settings that they need, and the pictures that they use.</summary>
+    /// <summary>One file for each panel that the game can open in a city, the parts and settings that they need, and the pictures that they
+    /// use.</summary>
     public static void WriteAll(string folder)
     {
         var usedAtlases = new Dictionary<string, UnityObject>();
@@ -99,7 +101,8 @@ class PrefabWriter
     readonly XmlWriter xml;
     readonly Dictionary<string, UnityObject> usedAtlases;
 
-    /// <summary>What the objects inside this prefab are called: "0/2" is the third child of the root, "0/2:1" its second script, "0/2:t" its transform.</summary>
+    /// <summary>What the objects inside this prefab are called: "0/2" is the third child of the root, "0/2:1" its second script, "0/2:t" its
+    /// transform.</summary>
     readonly Dictionary<(UnityFile, long), string> ids = new();
 
     public PrefabWriter(XmlWriter xml, Dictionary<string, UnityObject> usedAtlases)

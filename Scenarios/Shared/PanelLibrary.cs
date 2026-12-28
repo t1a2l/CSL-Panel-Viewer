@@ -38,7 +38,8 @@ namespace CSLScenario
             library.m_DynamicPanels = new UIDynamicPanels.DynamicPanelInfo[0];
             Field(typeof(UIDynamicPanels), "m_CachedPanels").SetValue(library, new Dictionary<string, UIDynamicPanels.DynamicPanelInfo>());
             Field(typeof(UIView), "m_PanelsLibrary").SetValue(view, library);
-            foreach (var method in typeof(UIDynamicPanels).GetMethods(All | BindingFlags.DeclaredOnly).Where(m => !m.IsStatic && m.Name != "Hide" && !m.IsGenericMethodDefinition))
+            var methods = typeof(UIDynamicPanels).GetMethods(All | BindingFlags.DeclaredOnly);
+            foreach (var method in methods.Where(m => !m.IsStatic && m.Name != "Hide" && !m.IsGenericMethodDefinition))
                 if (method.GetParameters().Length > 0 && method.GetParameters()[0].ParameterType == typeof(string))
                     Patcher.Before(method, typeof(PanelLibrary), nameof(ReadPanel));
             // the game moves these panels along with their place in the city; here they stay where they are put
@@ -99,11 +100,13 @@ namespace CSLScenario
             return found;
         }
 
+        static bool IsListOfMilestones(Type type) => type.IsArray && typeof(MilestoneInfo).IsAssignableFrom(type.GetElementType());
+
         /// <summary>Lists of milestones in a panel lost their entries when the panel was exported.</summary>
         static void FillMilestones(UIComponent ui)
         {
             foreach (var script in ui.GetComponentsInChildren<MonoBehaviour>(true))
-                foreach (var field in script.GetType().GetFields(All).Where(f => f.FieldType.IsArray && typeof(MilestoneInfo).IsAssignableFrom(f.FieldType.GetElementType())))
+                foreach (var field in script.GetType().GetFields(All).Where(f => IsListOfMilestones(f.FieldType)))
                 {
                     var list = (MilestoneInfo[])field.GetValue(script);
                     var kind = field.FieldType == typeof(MilestoneInfo[]) ? typeof(ManualMilestone) : field.FieldType.GetElementType();
@@ -149,7 +152,8 @@ namespace CSLScenario
 
         static readonly string[] pedestrianBuildings =
         {
-            "Small Cargo Service Point", "Large Cargo Service Point", "Large Garbage Service Point", "Small Pedestrian Area Service Point", "Large Pedestrian Area Service Point",
+            "Small Cargo Service Point", "Large Cargo Service Point", "Large Garbage Service Point",
+            "Small Pedestrian Area Service Point", "Large Pedestrian Area Service Point",
             "Regular Plaza", "Flower Plaza 01", "Large Fountain Plaza",
             "Financial Plaza 01", "Financial Plaza 02", "Food Truck Plaza 01",
             "Ice Cream Stand Plaza 01", "Future Plaza", "Shopping Plaza",
@@ -160,7 +164,8 @@ namespace CSLScenario
         {
             foreach (var template in new[] { "AirportPolicyTemplate", "PedZoneTitleTemplate", "PedZoneUnlockableTemplate" }) ReadTemplate(template);
             var category = __args.OfType<PedZoneUnlockableCategory>().First();
-            var before = new[] { "PEDUNLOCK_SERVICEPOINTS", "PEDUNLOCK_DECORATION", "PEDUNLOCK_ZONES", "PEDUNLOCK_VISITORS" }.TakeWhile(c => c != category.m_titleLocaleID);
+            var categories = new[] { "PEDUNLOCK_SERVICEPOINTS", "PEDUNLOCK_DECORATION", "PEDUNLOCK_ZONES", "PEDUNLOCK_VISITORS" };
+            var before = categories.TakeWhile(c => c != category.m_titleLocaleID);
             var names = pedestrianBuildings.Skip(before.Sum(c => c == "PEDUNLOCK_SERVICEPOINTS" ? 5 : 3)).ToArray();
             for (int i = 0; i < category.m_unlockables.Length; i++)
             {

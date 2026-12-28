@@ -84,7 +84,8 @@ sealed class PanelTree : TreeView
         foreach (var panel in panels.Where(p => Matches(p.title) || p.Variants.Any(v => Matches(v.Variant))))
         {
             var entry = new TreeNode(panel.title) { Tag = panel };
-            foreach (var variant in panel.Variants.Where(v => Matches(panel.title) || Matches(v.Variant))) entry.Nodes.Add(new TreeNode(variant.Variant) { Tag = variant });
+            foreach (var variant in panel.Variants.Where(v => Matches(panel.title) || Matches(v.Variant)))
+                entry.Nodes.Add(new TreeNode(variant.Variant) { Tag = variant });
             group.Nodes.Add(entry);
             if (opened.Contains(panel.title) || !Matches(panel.title)) entry.Expand();
         }

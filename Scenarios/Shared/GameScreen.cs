@@ -32,7 +32,8 @@ namespace CSLScenario
 
             Patcher.After(typeof(Building).GetProperty("Info", All).GetGetMethod(true), typeof(GameScreen), nameof(NoEmptyInfo));
             ColorPickers.KeepFocus();
-            Patcher.Before(typeof(MonoBehaviour).GetMethod("StartCoroutine", new[] { typeof(IEnumerator) }), typeof(CoroutineHost), nameof(CoroutineHost.RunOnHost));
+            var startCoroutine = typeof(MonoBehaviour).GetMethod("StartCoroutine", new[] { typeof(IEnumerator) });
+            Patcher.Before(startCoroutine, typeof(CoroutineHost), nameof(CoroutineHost.RunOnHost));
             Atlases.Patch();
             // Mods close every window of the game before they open their own. That starts with the economy and policies windows, which are only
             // empty stand-ins here and fail when they are closed. No other window is open and the panel stays, so there is nothing to close.

@@ -71,7 +71,8 @@ namespace CSLScenario
             }
             catch (Exception e)
             {
-                Log("not patched " + (method == null ? "" : method.DeclaringType.Name + "." + method.Name + " ") + "with " + type.Name + "." + patch + ": " + e.Message);
+                var target = method == null ? "" : method.DeclaringType.Name + "." + method.Name + " ";
+                Log("not patched " + target + "with " + type.Name + "." + patch + ": " + e.Message);
             }
         }
 

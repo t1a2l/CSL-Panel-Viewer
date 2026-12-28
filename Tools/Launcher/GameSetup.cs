@@ -35,12 +35,15 @@ static class GameSetup
             yield return steam;
             var list = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
             if (!File.Exists(list)) continue;
-            foreach (Match library in Regex.Matches(File.ReadAllText(list), "\"path\"\\s+\"([^\"]+)\"")) yield return library.Groups[1].Value.Replace(@"\\", @"\");
+            foreach (Match library in Regex.Matches(File.ReadAllText(list), "\"path\"\\s+\"([^\"]+)\""))
+                yield return library.Groups[1].Value.Replace(@"\\", @"\");
         }
     }
 
     public static bool IsGame(string managed) =>
-        !string.IsNullOrEmpty(managed) && File.Exists(Path.Combine(managed, "Assembly-CSharp.dll")) && File.Exists(Path.Combine(managed, "ColossalManaged.dll"));
+        !string.IsNullOrEmpty(managed)
+            && File.Exists(Path.Combine(managed, "Assembly-CSharp.dll"))
+            && File.Exists(Path.Combine(managed, "ColossalManaged.dll"));
 
     /// <summary>Another text after each update of the game.</summary>
     static string GameStamp(string managed)
@@ -59,7 +62,8 @@ static class GameSetup
         say("Copying the game's UI library...");
         CopyLibraries(settings.managed);
         Directory.CreateDirectory(App.Live);
-        File.WriteAllText(App.GameProps, "<Project><PropertyGroup><Managed>" + SecurityElement.Escape(settings.managed) + "</Managed></PropertyGroup></Project>");
+        File.WriteAllText(App.GameProps,
+            "<Project><PropertyGroup><Managed>" + SecurityElement.Escape(settings.managed) + "</Managed></PropertyGroup></Project>");
 
         say("Reading the game's panels, sprites and settings. This takes about half a minute, and is only needed once...");
         var (ok, log) = await RunPanelReader($"--game-ui \"{Path.GetDirectoryName(settings.managed)}\" GameUI GameUI\\fonts");
@@ -75,7 +79,8 @@ static class GameSetup
         return null;
     }
 
-    /// <summary>Copies set up by an older version have no road for the sample junction yet. Tried once; without it the junction is plain grey.</summary>
+    /// <summary>Copies set up by an older version have no road for the sample junction yet.
+    /// Tried once; without it the junction is plain grey.</summary>
     public static async Task ReadRoad(Settings settings, Action<string> say)
     {
         if (settings.roadStamp == settings.gameStamp || File.Exists(Path.Combine(App.GameUI, "road", "road.txt"))) return;
@@ -103,7 +108,8 @@ static class GameSetup
         }
     }
 
-    /// <summary>In the package, the viewer's two fonts are empty places of the right size, which begin with their name. The game's own are put there.</summary>
+    /// <summary>In the package, the viewer's two fonts are empty places of the right size, which begin with their name.
+    /// The game's own are put there.</summary>
     static void FillFonts()
     {
         var file = Path.Combine(App.ViewerData, "resources.assets");
@@ -115,7 +121,8 @@ static class GameSetup
             if (at < 4) continue;      // filled already, or a viewer that was built without fonts
             var font = File.ReadAllBytes(Path.Combine(App.GameUI, "fonts", name + ".ttf"));
             int room = BitConverter.ToInt32(data, at - 4);
-            if (font.Length > room) throw new InvalidDataException("The font " + name + " of this version of the game does not fit in the viewer.");
+            if (font.Length > room)
+                throw new InvalidDataException("The font " + name + " of this version of the game does not fit in the viewer.");
             Array.Clear(data, at, room);
             font.CopyTo(data, at);
             changed = true;

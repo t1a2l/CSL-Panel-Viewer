@@ -13,7 +13,8 @@ namespace CSLScenario
     static class StayOpen
     {
         static readonly Regex opensAnotherWindow = new Regex(
-            "^(On)?Open.*(Panel|PanelDefaultTab|PanelButtonClicked|Investments)$|^OnLinesOverviewClicked$|^OnCampusOverviewClicked$|^OnBudgetClicked$|^OnViewCampus$"
+            "^(On)?Open.*(Panel|PanelDefaultTab|PanelButtonClicked|Investments)$"
+            + "|^OnLinesOverviewClicked$|^OnCampusOverviewClicked$|^OnBudgetClicked$|^OnViewCampus$"
             + "|^OnModifyLineClicked$|^OnInvestmentsButtonClicked$|^OnAdjustRoadButton$|^OnParkButtonClicked$|^OnSpectateBuilding$");
         static readonly Regex pauseMenuEntry = new Regex("^(New|Load|Save|Reload|Update)[A-Z]|^Options$|^Statistics$|^TutorialsLogPanel$|^Quit");
         static readonly string[] closing = { "OnCloseButton", "OnClosed", "OnClose" };
@@ -29,10 +30,15 @@ namespace CSLScenario
             shown = ui;
         }
 
+        static bool CanBeHandler(MethodInfo method)
+        {
+            return method.ReturnType == typeof(void) && !method.IsStatic && !method.IsAbstract && !method.IsGenericMethodDefinition;
+        }
+
         public static void Patch()
         {
             foreach (var type in GameTypes().Where(t => typeof(UICustomControl).IsAssignableFrom(t) && !t.IsGenericTypeDefinition))
-                foreach (var method in type.GetMethods(All | BindingFlags.DeclaredOnly).Where(m => !m.IsStatic && !m.IsAbstract && m.ReturnType == typeof(void) && !m.IsGenericMethodDefinition))
+                foreach (var method in type.GetMethods(All | BindingFlags.DeclaredOnly).Where(CanBeHandler))
                 {
                     if (OpensAnother(type, method))
                         Patcher.Before(method, typeof(StayOpen), nameof(NotElsewhere));

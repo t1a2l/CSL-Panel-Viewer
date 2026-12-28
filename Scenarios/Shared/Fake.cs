@@ -225,7 +225,9 @@ namespace CSLScenario
         /// <summary>A window that has a static maker without arguments, such as CreateMainMenuWindow, is made the way the mod makes it.</summary>
         static UIComponent MakeByMod(Type type)
         {
-            foreach (var maker in type.GetMethods(All).Where(m => m.IsStatic && m.GetParameters().Length == 0 && type.IsAssignableFrom(m.ReturnType) && m.Name.StartsWith("Create")))
+            var makers = type.GetMethods(All)
+                .Where(m => m.IsStatic && m.Name.StartsWith("Create") && m.GetParameters().Length == 0 && type.IsAssignableFrom(m.ReturnType));
+            foreach (var maker in makers)
                 try
                 {
                     Log("maker " + maker.Name);

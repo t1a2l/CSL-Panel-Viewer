@@ -44,7 +44,9 @@ static class PanelClasses
 
     static bool IsPanel(string name, Dictionary<string, FoundClass> classes)
     {
-        for (int i = 0; i < 10 && classes.TryGetValue(name, out var found); i++) name = found.Parent;      // two classes with the same name could go round
+        // two classes with the same name could go round
+        for (int i = 0; i < 10 && classes.TryGetValue(name, out var found); i++)
+            name = found.Parent;
         return name is "UIPanel" or "UIScrollablePanel";
     }
 }

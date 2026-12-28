@@ -20,7 +20,8 @@ namespace CSLScenario
         {
             LogMissingTypes();
             // a few of the game's classes cannot load here, which makes the game's own search for panels fail
-            Patcher.Before(typeof(WorldInfoPanel).GetMethod("GetEnumerableOfType", All).MakeGenericMethod(typeof(WorldInfoPanel)), typeof(GamePatches), nameof(PanelTypes));
+            var search = typeof(WorldInfoPanel).GetMethod("GetEnumerableOfType", All).MakeGenericMethod(typeof(WorldInfoPanel));
+            Patcher.Before(search, typeof(GamePatches), nameof(PanelTypes));
 
             AnswerForSteam();
             UnlockEverything();
@@ -49,7 +50,8 @@ namespace CSLScenario
             foreach (var method in typeof(LoadingManager).GetMethods().Where(m => m.Name == "SupportsExpansion"))
                 Patcher.AnswerYes(method);
             var controllerButtons = typeof(SteamController).GetMethods(All | BindingFlags.DeclaredOnly)
-                .Where(m => m.ReturnType == typeof(bool) && !m.IsGenericMethodDefinition && (m.Name.StartsWith("GetDigital") || m.Name == "GetAnyDigitalActionDown"));
+                .Where(m => m.ReturnType == typeof(bool) && !m.IsGenericMethodDefinition)
+                .Where(m => m.Name.StartsWith("GetDigital") || m.Name == "GetAnyDigitalActionDown");
             foreach (var method in controllerButtons)
                 Patcher.AnswerNo(method);
         }
@@ -79,7 +81,8 @@ namespace CSLScenario
             foreach (var type in GameTypes().Where(t => typeof(WorldInfoPanel).IsAssignableFrom(t)))
                 foreach (var method in Patcher.Methods(type, "TempHide", "OnRelocateBuilding", "OnShowHideRoutesButtonClicked", "OnLocationMarkerClicked"))
                     Patcher.Skip(method);
-            Patcher.Skip(typeof(LoadingManager).GetMethod("OnApplicationQuit", All));      // a loaded game stops the program from closing, to unload the city first
+            // a loaded game stops the program from closing, to unload the city first
+            Patcher.Skip(typeof(LoadingManager).GetMethod("OnApplicationQuit", All));
         }
 
         /// <summary>What the game works out from its maps, routes and running city.</summary>
@@ -93,8 +96,10 @@ namespace CSLScenario
             foreach (var method in OfAllKinds<GuideTriggerBase>("Activate", "Deactivate", "Disable").Where(m => m.ReturnType == typeof(void)))
                 Patcher.Skip(method);
             Patcher.Before(typeof(EventAI).GetMethod("CountVisitors", All), typeof(GamePatches), nameof(Visitors));
-            Patcher.IgnoreErrors(typeof(PedestrianZoneWorldInfoPanel).GetMethod("SpawnCategory", All));      // the exported panel has no list of things to unlock
-            Patcher.IgnoreErrors(typeof(RaceEventWorldInfoPanel).GetMethod("UpdateRankings", All));      // no race has been driven yet, which the game does not expect
+            // the exported panel has no list of things to unlock
+            Patcher.IgnoreErrors(typeof(PedestrianZoneWorldInfoPanel).GetMethod("SpawnCategory", All));
+            // no race has been driven yet, which the game does not expect
+            Patcher.IgnoreErrors(typeof(RaceEventWorldInfoPanel).GetMethod("UpdateRankings", All));
             foreach (var method in Patcher.Methods(typeof(RenderManager), "UpdateInstance"))
                 Patcher.Skip(method);
             Patcher.Before(typeof(BuildingManager).GetMethods(All).First(m => m.Name == "FindTransportBuilding"), typeof(GamePatches), nameof(AnyStation));

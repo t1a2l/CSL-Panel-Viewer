@@ -61,7 +61,12 @@ namespace CSLScenario
         static void MakeSimulation()
         {
             var simulation = Manager<SimulationManager>();
-            simulation.m_metaData = new SimulationMetaData { m_environment = "Temperate", m_CityName = "Sample City", m_updateMode = SimulationManager.UpdateMode.NewGameFromMap };
+            simulation.m_metaData = new SimulationMetaData
+            {
+                m_environment = "Temperate",
+                m_CityName = "Sample City",
+                m_updateMode = SimulationManager.UpdateMode.NewGameFromMap,
+            };
             simulation.m_currentFrameIndex = Frame;
             simulation.m_referenceFrameIndex = Frame;
             simulation.m_currentGameTime = new DateTime(2026, 6, 1, 12, 0, 0);

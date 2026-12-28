@@ -133,7 +133,8 @@ namespace CSLScenario
         {
             foreach (var part in new[] { "PanelWin", "PanelLose", "PanelFine", "PanelReason", "PanelRestart", "PanelWon" }) Show(ui.Find(part), false);
             ui.Find<UILabel>("Caption").text = "A new beginning";
-            ui.Find<UILabel>("MessageText").text = "The harbor is open again and the first ships are on their way. Reach 50,000 citizens to bring the festival to town.";
+            ui.Find<UILabel>("MessageText").text = "The harbor is open again and the first ships are on their way. "
+                + "Reach 50,000 citizens to bring the festival to town.";
             var reward = "You have gained " + 250000.ToString("C0", new CultureInfo("en-US")) + " money!";
             foreach (var label in ui.Find("PanelReward").GetComponentsInChildren<UILabel>(true)) label.text = reward;
             foreach (var part in new[] { "PanelMessage", "PanelReward", "PanelOK" }) Show(ui.Find(part), true);
@@ -306,7 +307,13 @@ namespace CSLScenario
             var day = DateTime.Now.AddDays(-daysAgo);
             var data = new SaveGameMetaData
             {
-                cityName = city, population = population, cash = cash, timeStamp = day, environment = "Temperate", mods = new ModInfo[0], assets = new ModInfo[0],
+                cityName = city,
+                population = population,
+                cash = cash,
+                timeStamp = day,
+                environment = "Temperate",
+                mods = new ModInfo[0],
+                assets = new ModInfo[0],
             };
             Call(panel, "AddToListing", city, day, file, data, true, false);
         }

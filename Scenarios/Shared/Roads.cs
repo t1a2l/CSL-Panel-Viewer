@@ -199,7 +199,8 @@ namespace CSLScenario
             {
                 Draw("Sample roads", "segment", layer, (ref int vertex, ref int triangle, RenderGroup.MeshData data) =>
                 {
-                    for (ushort id = FirstArm; id <= LastArm; id++) Populate(typeof(NetSegment), net.m_segments.m_buffer[id], id, ref vertex, ref triangle, data);
+                    for (ushort id = FirstArm; id <= LastArm; id++)
+                        Populate(typeof(NetSegment), net.m_segments.m_buffer[id], id, ref vertex, ref triangle, data);
                 });
                 Draw("Sample junction", "node", layer, (ref int vertex, ref int triangle, RenderGroup.MeshData data) =>
                     Populate(typeof(NetNode), net.m_nodes.m_buffer[Samples.Junction], Samples.Junction, ref vertex, ref triangle, data));

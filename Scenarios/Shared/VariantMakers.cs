@@ -404,7 +404,8 @@ namespace CSLScenario
         static InstanceID Ride<T>(string asset, VT type, uint owner) where T : VehicleAI
         {
             var to = owner == Samples.Tourist ? Samples.Hotel : Samples.Office;
-            return new InstanceID { Vehicle = Make<T>(asset, Srv.Residential, Sub.ResidentialLow, type, Samples.House, to, 0, (int)owner, 5, TR.None, owner: owner) };
+            var vehicle = Make<T>(asset, Srv.Residential, Sub.ResidentialLow, type, Samples.House, to, 0, (int)owner, 5, TR.None, owner: owner);
+            return new InstanceID { Vehicle = vehicle };
         }
 
         /// <summary>A parked car whose owner has arrived.</summary>
@@ -488,7 +489,8 @@ namespace CSLScenario
 
         // ---------------------------------------------------------------- areas
 
-        static ushort Plant<T>(string name, DistrictPark.ParkType type, Srv service = Srv.PlayerIndustry, int product = 0, string asset = null) where T : BuildingAI
+        static ushort Plant<T>(string name, DistrictPark.ParkType type, Srv service = Srv.PlayerIndustry, int product = 0, string asset = null)
+            where T : BuildingAI
         {
             var id = Site<T>(name, asset ?? name, service);
             var ai = Samples.At(id).Info.m_buildingAI;

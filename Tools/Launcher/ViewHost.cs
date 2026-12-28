@@ -12,6 +12,7 @@ sealed class ViewHost : System.Windows.Forms.Panel
 {
     readonly Settings settings;
     readonly Func<bool> interrupted;
+
     readonly Label loading = new()
     {
         AutoSize = false,
@@ -28,7 +29,8 @@ sealed class ViewHost : System.Windows.Forms.Panel
     DateTime statusTime;
     bool stoppedHere;
 
-    /// <summary>One start of Viewer.exe. It makes the city, waits for the order file, opens the panel that this names, and then writes the status file.</summary>
+    /// <summary>One start of Viewer.exe. It makes the city, waits for the order file, opens the panel that this names, and then writes the status
+    /// file.</summary>
     record View(ViewRequest Request, string Stamp, Process Process, ViewPanel Holder, string StatusFile)
     {
         public string OrderFile => StatusFile + ".open";
@@ -111,7 +113,8 @@ sealed class ViewHost : System.Windows.Forms.Panel
         File.WriteAllText(next.OrderFile + ".new", scenarioArgs);
         File.Move(next.OrderFile + ".new", next.OrderFile);
         var wait = Stopwatch.StartNew();
-        while (!File.Exists(next.StatusFile) && !next.Process.HasExited && wait.Elapsed.TotalSeconds < 120 && !interrupted()) await Task.Delay(15);
+        while (!File.Exists(next.StatusFile) && !next.Process.HasExited && wait.Elapsed.TotalSeconds < 120 && !interrupted())
+            await Task.Delay(15);
         if (interrupted() || !File.Exists(next.StatusFile))
         {
             next.Close();
@@ -202,7 +205,7 @@ sealed class ViewHost : System.Windows.Forms.Panel
         DropSpare();
     }
 
-    // ---------------------------------------------------------------- the spare view, started as soon as a panel is open so that the next panel opens at once
+    // ---------------------------------------------------------------- the spare view: started as soon as a panel is open, for the next one
 
     async void MakeSpare(ViewRequest request, string scenarioArgs)
     {

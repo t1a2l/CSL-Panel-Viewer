@@ -339,7 +339,8 @@ namespace CSLScenario
             {
                 bool lost = i == 1 || i == 4;
                 var past = events.m_buffer[last];
-                past.m_flags = EventData.Flags.Created | EventData.Flags.Completed | EventData.Flags.Expired | (lost ? EventData.Flags.Failure : EventData.Flags.Success);
+                past.m_flags = EventData.Flags.Created | EventData.Flags.Completed | EventData.Flags.Expired;
+                past.m_flags |= lost ? EventData.Flags.Failure : EventData.Flags.Success;
                 past.m_startFrame -= 30000;
                 past.m_createdFrame -= 30000;
                 past.m_expireFrame -= 30000;

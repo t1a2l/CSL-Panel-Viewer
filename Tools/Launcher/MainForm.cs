@@ -19,6 +19,7 @@ public class MainForm : Form
     readonly ViewHost view;
     readonly Label status = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) };
     readonly Button problems = new() { Dock = DockStyle.Right, AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Color.Firebrick, Visible = false };
+
     readonly TextBox errors = new()
     {
         Dock = DockStyle.Bottom,
@@ -31,6 +32,7 @@ public class MainForm : Form
         BackColor = Color.FromArgb(255, 240, 238),
         Font = new Font("Consolas", 9f),
     };
+
     readonly ToolTip tips = new();
     readonly System.Windows.Forms.Timer typing = new() { Interval = 600 };
     readonly System.Windows.Forms.Timer poll = new() { Interval = 500 };
@@ -130,7 +132,8 @@ public class MainForm : Form
         view.Say(text);
     }
 
-    /// <summary>A failed build opens the box with errors. Errors of a panel that did open only show a button, so that they do not take its place.</summary>
+    /// <summary>A failed build opens the box with errors. Errors of a panel that did open only show a button, so that they do not take its
+    /// place.</summary>
     void ShowErrors(string text, bool open = true)
     {
         bool wasOpen = errors.Visible && errors.Text.Length > 0;
@@ -149,13 +152,14 @@ public class MainForm : Form
 
     void NameErrorButton() => problems.Text = errors.Visible ? "Hide errors" : "Show errors";
 
-    /// <summary>Shortcuts of a mod, such as Ctrl+Q or F7, go to the view also when the list has the keyboard. A text box keeps the ones for editing.</summary>
+    /// <summary>Shortcuts of a mod, such as Ctrl+Q or F7, go to the view also when the list has the keyboard.
+    /// A text box keeps the ones for editing.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         var key = keyData & Keys.KeyCode;
         bool control = keyData.HasFlag(Keys.Control);
-        bool isShortcut = !keyData.HasFlag(Keys.Alt) && (control ? IsControlShortcut(key, ActiveControl is TextBoxBase) : key is >= Keys.F1 and <= Keys.F12);
-        if (isShortcut && view.PressKey(key, control && key != Keys.ControlKey)) return true;
+        bool isShortcut = control ? IsControlShortcut(key, ActiveControl is TextBoxBase) : key is >= Keys.F1 and <= Keys.F12;
+        if (isShortcut && !keyData.HasFlag(Keys.Alt) && view.PressKey(key, control && key != Keys.ControlKey)) return true;
         return base.ProcessCmdKey(ref msg, keyData);
     }
 

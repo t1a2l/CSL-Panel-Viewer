@@ -14,7 +14,8 @@ static class Builder
     public static async Task<string> BuildGame()
     {
         var project = Path.Combine(App.Scenarios, "Game", "GameScenario.csproj");
-        var (ok, log) = await Run("dotnet", $"build \"{project}\" -nologo -v:q -clp:NoSummary \"-p:OutDir={Path.GetDirectoryName(App.GameScenario)}\\\\\"");
+        var folder = Path.GetDirectoryName(App.GameScenario);
+        var (ok, log) = await Run("dotnet", $"build \"{project}\" -nologo -v:q -clp:NoSummary \"-p:OutDir={folder}\\\\\"");
         return ok ? null : ErrorsIn(log);
     }
 
@@ -22,7 +23,13 @@ static class Builder
     {
         Directory.CreateDirectory(mod.Output);
         if (!File.Exists(mod.Project)) return "The mod's project is not there: " + mod.Project;
-        var parts = new[] { Path.Combine(App.Scenarios, "build-live.cmd"), mod.Project, withScenario ? mod.Scenario : "-", mod.Output }.Concat(mod.extraDlls.Select(mod.Full));
+        var parts = new[]
+        {
+            Path.Combine(App.Scenarios, "build-live.cmd"),
+            mod.Project,
+            withScenario ? mod.Scenario : "-",
+            mod.Output
+        }.Concat(mod.extraDlls.Select(mod.Full));
         var command = string.Join(" ", parts.Select(p => "\"" + p + "\""));
         var (ok, log) = await Run("cmd.exe", "/d /s /c \"" + command + "\"", GamePlaces(mod));
         if (!ok) return ErrorsIn(log);
@@ -62,7 +69,8 @@ static class Builder
         }
         catch (Win32Exception)
         {
-            return (false, file + " was not found. Install the .NET SDK (8 or newer) from https://dotnet.microsoft.com/download and start this program again.");
+            return (false, file + " was not found. Install the .NET SDK (8 or newer) from https://dotnet.microsoft.com/download "
+                + "and start this program again.");
         }
     }
 
@@ -85,12 +93,14 @@ static class Builder
         const string gameDll = @"<HintPath>\s*\$\((\w+)\)[\\/]?(?:ICities|Assembly-CSharp|ColossalManaged|UnityEngine)\.dll\s*</HintPath>";
         const string harmonyDll = @"<Reference Include=""(?:CitiesHarmony\.Harmony|0Harmony)[^>]*>\s*<HintPath>\s*\$\((\w+)\)\s*</HintPath>";
         foreach (Match m in Regex.Matches(project, gameDll)) places[m.Groups[1].Value] = managed;
-        foreach (Match m in Regex.Matches(project, harmonyDll)) places[m.Groups[1].Value] = Path.Combine(App.ViewerManaged, "CitiesHarmony.Harmony.dll");
+        foreach (Match m in Regex.Matches(project, harmonyDll))
+            places[m.Groups[1].Value] = Path.Combine(App.ViewerManaged, "CitiesHarmony.Harmony.dll");
         return places;
     }
 
     /// <summary>Texts, pictures and other files that the mod reads from its own folder. Which go where is known from the mod's folder in the game,
-    /// with the newest version of each from the project. Nothing is written to the game's folder. A mod that is not there gets the project's files as they lie.</summary>
+    /// with the newest version of each from the project. Nothing is written to the game's folder.
+    /// A mod that is not there gets the project's files as they lie.</summary>
     static void CopyContent(Mod mod)
     {
         var target = Path.GetDirectoryName(mod.Dll);

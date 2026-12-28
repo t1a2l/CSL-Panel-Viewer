@@ -6,6 +6,10 @@ using ColossalFramework;
 using ColossalFramework.Globalization;
 using UnityEngine;
 using static CSLScenario.Fake;
+using Level = ItemClass.Level;
+using Sub = ItemClass.SubService;
+using TT = TransportInfo.TransportType;
+using VT = VehicleInfo.VehicleType;
 
 namespace CSLScenario
 {
@@ -24,7 +28,7 @@ namespace CSLScenario
             painter.AddComponent<PanelStart>();
             painter.AddComponent<ColorBars>();
 
-            Samples.Try("statistics", () => Field(typeof(StatisticsManager), "m_statistics").SetValue(Singleton<StatisticsManager>.instance, new SampleStatistics()));
+            Samples.Try("statistics", MakeStatistics);
             Samples.Try("city values", MakeCityResources);
             Samples.Try("natural resources", MakeNaturalResources);
             Samples.Try("color corrections", MakeColorCorrections);
@@ -109,7 +113,8 @@ namespace CSLScenario
             var guides = Singleton<GuideManager>.instance;
             if (guides.m_properties == null) guides.m_properties = Dormant<GuideController>();
             NameGuides(guides.m_properties);
-            foreach (var type in GameTypes().Where(t => !t.IsAbstract && typeof(ISimulationManager).IsAssignableFrom(t) && typeof(MonoBehaviour).IsAssignableFrom(t)))
+            var managers = GameTypes().Where(t => !t.IsAbstract && typeof(ISimulationManager).IsAssignableFrom(t));
+            foreach (var type in managers.Where(t => typeof(MonoBehaviour).IsAssignableFrom(t)))
                 foreach (var manager in Resources.FindObjectsOfTypeAll(type))
                     foreach (var field in type.GetFields(All).Where(f => !f.IsStatic))
                         MarkShown(field.GetValue(manager));
@@ -194,28 +199,33 @@ namespace CSLScenario
             }
         }
 
+        static void MakeStatistics()
+        {
+            Field(typeof(StatisticsManager), "m_statistics").SetValue(Singleton<StatisticsManager>.instance, new SampleStatistics());
+        }
+
         /// <summary>One or two lines of each kind, for the lists of lines. Mods tell the kinds apart by service and level, as they are in the
         /// game.</summary>
         static void MakeLines()
         {
-            AddLine("Airport Express", TransportInfo.TransportType.Bus, VehicleInfo.VehicleType.Car, ItemClass.SubService.PublicTransportBus);
-            AddLine("University Loop", TransportInfo.TransportType.Bus, VehicleInfo.VehicleType.Car, ItemClass.SubService.PublicTransportBus);
-            AddLine("Old Town Trolley", TransportInfo.TransportType.Trolleybus, VehicleInfo.VehicleType.Trolleybus, ItemClass.SubService.PublicTransportTrolleybus);
-            AddLine("Harbor Tram", TransportInfo.TransportType.Tram, VehicleInfo.VehicleType.Tram, ItemClass.SubService.PublicTransportTram);
-            AddLine("Red Line", TransportInfo.TransportType.Metro, VehicleInfo.VehicleType.Metro, ItemClass.SubService.PublicTransportMetro);
-            AddLine("Blue Line", TransportInfo.TransportType.Metro, VehicleInfo.VehicleType.Metro, ItemClass.SubService.PublicTransportMetro);
-            AddLine("Coast Railway", TransportInfo.TransportType.Train, VehicleInfo.VehicleType.Train, ItemClass.SubService.PublicTransportTrain);
-            AddLine("Harbor Ferry", TransportInfo.TransportType.Ship, VehicleInfo.VehicleType.Ferry, ItemClass.SubService.PublicTransportShip, ItemClass.Level.Level2);
-            AddLine("Skyline Blimp", TransportInfo.TransportType.Airplane, VehicleInfo.VehicleType.Blimp, ItemClass.SubService.PublicTransportPlane, ItemClass.Level.Level2);
-            AddLine("Center Monorail", TransportInfo.TransportType.Monorail, VehicleInfo.VehicleType.Monorail, ItemClass.SubService.PublicTransportMonorail);
-            AddLine("Old Town Walk", TransportInfo.TransportType.Pedestrian, VehicleInfo.VehicleType.None, ItemClass.SubService.PublicTransportTours, ItemClass.Level.Level5);
-            AddLine("City Sights", TransportInfo.TransportType.TouristBus, VehicleInfo.VehicleType.Car, ItemClass.SubService.PublicTransportTours, ItemClass.Level.Level3);
+            AddLine("Airport Express", TT.Bus, VT.Car, Sub.PublicTransportBus);
+            AddLine("University Loop", TT.Bus, VT.Car, Sub.PublicTransportBus);
+            AddLine("Old Town Trolley", TT.Trolleybus, VT.Trolleybus, Sub.PublicTransportTrolleybus);
+            AddLine("Harbor Tram", TT.Tram, VT.Tram, Sub.PublicTransportTram);
+            AddLine("Red Line", TT.Metro, VT.Metro, Sub.PublicTransportMetro);
+            AddLine("Blue Line", TT.Metro, VT.Metro, Sub.PublicTransportMetro);
+            AddLine("Coast Railway", TT.Train, VT.Train, Sub.PublicTransportTrain);
+            AddLine("Harbor Ferry", TT.Ship, VT.Ferry, Sub.PublicTransportShip, Level.Level2);
+            AddLine("Skyline Blimp", TT.Airplane, VT.Blimp, Sub.PublicTransportPlane, Level.Level2);
+            AddLine("Center Monorail", TT.Monorail, VT.Monorail, Sub.PublicTransportMonorail);
+            AddLine("Old Town Walk", TT.Pedestrian, VT.None, Sub.PublicTransportTours, Level.Level5);
+            AddLine("City Sights", TT.TouristBus, VT.Car, Sub.PublicTransportTours, Level.Level3);
             Singleton<TransportManager>.instance.m_lineCount = lineCount + 1;      // these and the sample line
         }
 
         static int lineCount;
 
-        static void AddLine(string name, TransportInfo.TransportType type, VehicleInfo.VehicleType vehicle, ItemClass.SubService kind, ItemClass.Level level = ItemClass.Level.Level1)
+        static void AddLine(string name, TT type, VT vehicle, Sub kind, Level level = Level.Level1)
         {
             var id = (ushort)(FirstLine + lineCount++);
             var info = Samples.Info<TransportInfo>(type.ToString(), ItemClass.Service.PublicTransport);

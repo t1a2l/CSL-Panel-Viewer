@@ -60,7 +60,9 @@ namespace CSLScenario
 
             IEnumerator modSteps = null;
             ModSteps(view, args, () => LoadLevel(load), ref modSteps);
-            var steps = modSteps != null ? UntilError(modSteps) : args.TryGetValue("class", out var type) ? OpenModPanel(view, type) : OpenGamePanel(load, args);
+            var steps = modSteps != null ? UntilError(modSteps)
+                : args.TryGetValue("class", out var type) ? OpenModPanel(view, type)
+                : OpenGamePanel(load, args);
             foreach (var step in steps) yield return step;
         }
 
@@ -210,7 +212,8 @@ namespace CSLScenario
             {
                 LoadLevel(load);
                 if (target.Citizen != 0) Samples.Step(target.Citizen);
-                for (int i = 0; i < 31; i++) yield return null;      // what the mod made when the city loaded runs its Start before the panel looks at the target
+                // what the mod made when the city loaded runs its Start before the panel looks at the target
+                for (int i = 0; i < 31; i++) yield return null;
                 LogTime("city loaded for the mod");
             }
             AddMissingParts(ui);
