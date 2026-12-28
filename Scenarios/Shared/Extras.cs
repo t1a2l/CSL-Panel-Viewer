@@ -467,7 +467,7 @@ namespace CSLScenario
             var tsBar = Fake.Plain(view, "TSBar", null); tsBar.size = new Vector2(860f, 100f); tsBar.opacity = 0f; tsBar.isInteractive = false; tsBar.relativePosition = new Vector3(0f, -300f);      // the bar with the game's top buttons; some mods add their button to it
             Patch(typeof(Building).GetProperty("Info", All).GetGetMethod(true), null, "NoEmptyInfo");
             Patch(typeof(UIColorPicker).GetProperty("containsFocus", All).GetGetMethod(true), null, "PickerHasFocus");
-            if (Environment.GetEnvironmentVariable("NOCO") == null) Patch(typeof(MonoBehaviour).GetMethod("StartCoroutine", new Type[] { typeof(System.Collections.IEnumerator) }), "RunOnHost");
+            Patch(typeof(MonoBehaviour).GetMethod("StartCoroutine", new Type[] { typeof(System.Collections.IEnumerator) }), "RunOnHost");
             try { new HarmonyLib.Harmony("CSLScenarioBase").Patch(typeof(UITextureAtlas).GetMethod("AddSprite", All | BindingFlags.DeclaredOnly), postfix: new HarmonyLib.HarmonyMethod(typeof(Extras).GetMethod("KeepAtlas", All))); } catch (Exception) { }
             // Mods close every window of the game before they open their own. That starts with the economy and policies windows, which are only
             // empty stand-ins here and fail when they are closed. No other window is open and the panel stays, so there is nothing to close.
@@ -478,7 +478,7 @@ namespace CSLScenario
                 if (typeof(UIComponent).IsAssignableFrom(type))
                 {
                     var atlasProperty = type.GetProperty("atlas", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
-                    if (Environment.GetEnvironmentVariable("NOATLAS") == null && atlasProperty != null && atlasProperty.GetGetMethod() != null && atlasProperty.PropertyType == typeof(UITextureAtlas)) Patch(atlasProperty.GetGetMethod(), null, "OneAtlas");
+                    if (atlasProperty != null && atlasProperty.GetGetMethod() != null && atlasProperty.PropertyType == typeof(UITextureAtlas)) Patch(atlasProperty.GetGetMethod(), null, "OneAtlas");
                 }
             try { Tools(); } catch (Exception e) { Fake.Log("no tool controller: " + e); }
             var bar = Fake.Plain(view, "InfoPanel", null); bar.size = new Vector2(1920f, 40f); bar.opacity = 0f; bar.isInteractive = false; bar.relativePosition = new Vector3(0f, -200f);
@@ -614,50 +614,14 @@ namespace CSLScenario
             foreach (var s in ui.GetComponentsInChildren<DisasterReportPanel>(true)) Fake.Field(typeof(DisasterReportPanel), "m_warningPhasePanel").SetValue(s, Fake.Dormant<WarningPhasePanel>());
         }
 
-        /// Shows the tooltip of the component under the mouse by itself, when the game's own way does not (it stops when something in the panels goes wrong).
-        class TooltipFollower : MonoBehaviour
-        {
-            UILabel mine;
-            void LateUpdate()
-            {
-                try
-                {
-                    var view = UIView.GetAView(); if (view == null) return;
-                    var game = view.defaultTooltipBox;
-                    UIComponent over = UIInput.hoveredComponent; string text = null;
-                    for (var c = over; c != null && string.IsNullOrEmpty(text); c = c.parent) if (c.isVisible && !string.IsNullOrEmpty(c.tooltip)) text = c.tooltip;
-                    if (game != null && game.isVisible && game != mine) { if (mine != null) mine.Hide(); return; }
-                    if (string.IsNullOrEmpty(text) || over == null) { if (mine != null && mine.isVisible) mine.Hide(); return; }
-                    if (mine == null)
-                    {
-                        var like = view.GetComponentsInChildren<UILabel>(true).FirstOrDefault(l => l.font != null && l.atlas != null && l != game); if (like == null) return;
-                        mine = (UILabel)view.AddUIComponent(typeof(UILabel)); mine.name = "HarnessTooltip";
-                        mine.atlas = like.atlas; mine.font = like.font; mine.backgroundSprite = "InfoviewPanel"; mine.color = new Color32(0, 0, 0, 235); mine.textColor = new Color32(255, 255, 255, 255); mine.padding = new RectOffset(10, 10, 6, 6); mine.autoSize = true; mine.isInteractive = false;
-                    }
-                    if (mine.text != text) mine.text = text;
-                    var gui = view.ScreenPointToGUI((Vector2)Input.mousePosition) / view.inputScale;
-                    var x = gui.x + 16f; var y = gui.y + 22f;
-                    var size = view.GetScreenResolution() / view.inputScale;
-                    if (x + mine.width > size.x) x = size.x - mine.width;
-                    if (y + mine.height > size.y) y = gui.y - mine.height - 6f;
-                    mine.relativePosition = new Vector3(x, y);
-                    if (!mine.isVisible) mine.Show();
-                    mine.BringToFront();
-                }
-                catch (Exception) { }
-            }
-        }
-
         /// The small box with a text that appears beside the mouse.
         static void Tooltip(UIComponent ui)
         {
-            var view = UIView.GetAView(); if (view.defaultTooltipBox != null) { if (false && UnityEngine.Object.FindObjectOfType<TooltipFollower>() == null) { var go2 = new GameObject("Tooltip follower"); UnityEngine.Object.DontDestroyOnLoad(go2); go2.AddComponent<TooltipFollower>(); } return; }
-            if (false && UnityEngine.Object.FindObjectOfType<TooltipFollower>() == null) { var go3 = new GameObject("Tooltip follower"); UnityEngine.Object.DontDestroyOnLoad(go3); go3.AddComponent<TooltipFollower>(); }
+            var view = UIView.GetAView(); if (view.defaultTooltipBox != null) return;
             var like = ui.GetComponentsInChildren<UILabel>(true).FirstOrDefault(l => l.font != null && l.atlas != null); if (like == null) return;
             var box = (UILabel)view.AddUIComponent(typeof(UILabel)); box.name = "DefaultTooltip";
             box.atlas = like.atlas; box.font = like.font; box.backgroundSprite = "InfoviewPanel"; box.color = new Color32(0, 0, 0, 235); box.textColor = new Color32(255, 255, 255, 255); box.padding = new RectOffset(10, 10, 6, 6); box.textScale = 0.8f; box.isInteractive = false; box.isVisible = false;
             view.defaultTooltipBox = box;
-            if (false && UnityEngine.Object.FindObjectOfType<TooltipFollower>() == null) { var tgo = new GameObject("Tooltip follower"); UnityEngine.Object.DontDestroyOnLoad(tgo); tgo.AddComponent<TooltipFollower>(); }
         }
 
         static bool NotTwice(MonoBehaviour __instance) { return !started.Contains(__instance); }
