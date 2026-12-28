@@ -51,6 +51,9 @@ namespace CSLScenario
                 instance.SetValue(null, manager);
             }
             foreach (var type in GameTypes().Where(t => !t.IsAbstract && IsSingleton(t))) Complete((MonoBehaviour)typeof(Singleton<>).MakeGenericType(type).GetField("sInstance", All).GetValue(null), load);
+            Daylight();
+            // The game sets this while it starts. Without it a number field fails on every digit.
+            if (ColossalFramework.Globalization.LocaleManager.cultureInfo == null) ColossalFramework.Globalization.LocaleManager.cultureInfo = new System.Globalization.CultureInfo(ColossalFramework.Globalization.Locale.Get("MONEY_LOCALE"));
             // Milestones are not read from the game. Every thing that can be unlocked gets an empty one, which counts as reached.
             var unlock = Fake.Dormant<UnlockController>();
             foreach (var f in typeof(UnlockController).GetFields(All).Where(f => f.FieldType == typeof(MilestoneInfo[])))
@@ -203,6 +206,37 @@ namespace CSLScenario
             try { all[name] = loadTemplate("game:templates/" + name); Extras.Pickers(all[name]); all[name].transform.SetParent(Singleton<UITemplateManager>.instance.transform, false); } catch (Exception e) { Fake.Log("no template " + name + ": " + e.Message); }
         }
 
+        static Mesh body;
+
+        /// A plain box as the vehicle's model. Mods that draw a preview of a vehicle need a model, and an error while the mouse enters a row stops its clicks too.
+        static void Body(VehicleInfo info)
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube); box.SetActive(false);
+            if (body == null)
+            {
+                body = UnityEngine.Object.Instantiate(box.GetComponent<MeshFilter>().sharedMesh); body.name = "Sample vehicle";
+                body.vertices = body.vertices.Select(v => new Vector3(v.x * 2.5f, (v.y + 0.5f) * 3f, v.z * 10f)).ToArray(); body.RecalculateBounds();
+            }
+            if (info.m_mesh == null) info.m_mesh = body;
+            if (info.m_material == null) info.m_material = new Material(Shader.Find("Legacy Shaders/Diffuse") ?? Shader.Find("Sprites/Default")) { color = new Color(0.45f, 0.55f, 0.65f) };      // the material of the box itself has no shader in the viewer
+            UnityEngine.Object.Destroy(box);
+            if (info.m_generatedInfo.m_tyres == null || info.m_generatedInfo.m_tyres.Length == 0) info.m_generatedInfo.m_tyres = new[] { new Vector4(-1f, 0.5f, 3f, 0.5f), new Vector4(1f, 0.5f, 3f, 0.5f), new Vector4(-1f, 0.5f, -3f, 0.5f), new Vector4(1f, 0.5f, -3f, 0.5f) };
+        }
+
+        /// The sun and the moon, which previews of models borrow as their light.
+        static void Daylight()
+        {
+            if (DayNightProperties.instance != null) return;
+            var sky = Fake.Dormant<DayNightProperties>();
+            foreach (var name in new[] { "Sun", "Moon" })
+            {
+                var light = new GameObject(name).AddComponent<Light>(); light.type = LightType.Directional; light.transform.eulerAngles = new Vector3(50f, 180f, 70f); light.enabled = name == "Sun";
+                Fake.Field(typeof(DayNightProperties), "m_" + name + "Light").SetValue(sky, light.transform); Fake.Field(typeof(DayNightProperties), "m_" + name + "LightSource").SetValue(sky, light);
+                if (name == "Sun") Singleton<RenderManager>.instance.MainLight = light;
+            }
+            Fake.Field(typeof(DayNightProperties), "sInstance").SetValue(null, sky);
+        }
+
         static bool IsSingleton(Type t)
         {
             for (t = t.BaseType; t != null; t = t.BaseType) if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(Singleton<>)) return true;
@@ -223,6 +257,7 @@ namespace CSLScenario
             Fake.Field(data.GetType(), "m_prefab").SetValue(data, info);
             Fake.Field(data.GetType(), "m_name").SetValue(data, info.name);
             Plain(info);
+            if (info is VehicleInfo vehicle) Body(vehicle);
             prefabs.Add((PrefabCollection<T>.PrefabData)data);
             info.m_prefabDataIndex = prefabs.m_size - 1; info.m_prefabInitialized = true;
             if (info is EventInfo) ((FastList<PrefabCollection<T>.PrefabData>)Fake.Field(typeof(PrefabCollection<T>), "m_scenePrefabs").GetValue(null)).Add((PrefabCollection<T>.PrefabData)data);

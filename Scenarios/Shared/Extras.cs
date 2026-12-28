@@ -463,7 +463,9 @@ namespace CSLScenario
             if (UIView.Find("MovingPanel") == null) { var moving = Fake.Plain(view, "MovingPanel", null); moving.isVisible = false; Fake.Plain(view, "Close", moving); }      // the game hides this one each time it closes the panel of a building
             foreach (var method in typeof(TutorialAdvisorPanel).GetMethods(All | System.Reflection.BindingFlags.DeclaredOnly).Where(m => m.Name == "Show" || m.Name == "Refresh" || m.Name == "Hide")) Patch(method, "Skip");      // the adviser belongs to a part of the screen that is not here
             if (view.panelsLibraryModalEffect == null) { var dark = Fake.Plain(view, "ModalEffect", null); dark.isInteractive = false; dark.isVisible = false; view.panelsLibraryModalEffect = dark; }      // the shade behind message windows
-            Container = Fake.Plain(view, "FullScreenContainer", null); Container.isInteractive = false; Container.size = new Vector2(1920f, 1080f); Container.relativePosition = Vector3.zero;
+            // only one, as in the game: with two of the same name a panel ends up in both, and then an opened dropdown list lies behind it
+            Container = UIView.Find<UIPanel>("FullScreenContainer");
+            if (Container == null) { Container = Fake.Plain(view, "FullScreenContainer", null); Container.isInteractive = false; Container.size = new Vector2(1920f, 1080f); Container.relativePosition = Vector3.zero; }
             try { Toolbar(view); } catch (Exception e) { Fake.Log("no toolbar: " + e); }
             var tsBar = Fake.Plain(view, "TSBar", null); tsBar.size = new Vector2(860f, 100f); tsBar.opacity = 0f; tsBar.isInteractive = false; tsBar.relativePosition = new Vector3(0f, -300f);      // the bar with the game's top buttons; some mods add their button to it
             Patch(typeof(Building).GetProperty("Info", All).GetGetMethod(true), null, "NoEmptyInfo");

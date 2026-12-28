@@ -542,8 +542,18 @@ namespace CSLHarness
                     properties.SetValue(tools, go.AddComponent(game.GetType("ToolController")));
                 }
                 object loading = singleton.MakeGenericType(game.GetType("LoadingManager")).GetProperty("instance").GetValue(null, null);
-                FieldInfo wrapper = loading.GetType().GetField("m_loadingWrapper", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                return wrapper == null ? null : wrapper.GetValue(loading) as ILoading;
+                FieldInfo wrapper = loading.GetType().GetField("m_LoadingWrapper", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                if (wrapper == null) { HarnessLog.Add("The game's LoadingManager has no m_LoadingWrapper: mods get no loading object."); return null; }
+                if (wrapper.GetValue(loading) == null)
+                {
+                    // The loading manager sleeps here, so it did not make this. Its constructor would create the mods' extensions a second time, so it is not run.
+                    // Without this object many mods take it that no city is loaded, and switch their patches off again.
+                    object made = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(wrapper.FieldType);
+                    foreach (FieldInfo f in wrapper.FieldType.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
+                        f.SetValue(made, f.FieldType.IsInstanceOfType(loading) ? loading : f.FieldType.IsGenericType ? Activator.CreateInstance(f.FieldType) : null);
+                    wrapper.SetValue(loading, made);
+                }
+                return wrapper.GetValue(loading) as ILoading;
             }
             catch (Exception e) { HarnessLog.Add("No loading object for the mod: " + Describe(e)); return null; }
         }

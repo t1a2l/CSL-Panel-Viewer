@@ -50,8 +50,6 @@ namespace CSLScenario
 
         static partial void ModSteps(UIView view, Dictionary<string, string> args, Action level, ref IEnumerator steps);
 
-        static MethodInfo modUpdateBindings;
-        static bool ModUpdateBindings() { try { modUpdateBindings.Invoke(null, null); } catch (Exception e) { if (trace2Count++ < 2) Log("mod UpdateBindings failed: " + (e.InnerException ?? e)); } return false; }
         static int trace2Count;
         static Exception Trace2(Exception __exception) { if (__exception != null && trace2Count++ < 2) Log("trace2 " + __exception); return __exception; }
 
@@ -195,15 +193,11 @@ namespace CSLScenario
                 if (!(stay.GetValue(p) as UIComponent)) stay.SetValue(p, Unseen<UILabel>(p.component));
             }
             bool showFailed = false;
-            // Transport Lines Manager makes the game's UpdateBindings of this panel call its own and stop (a transpiler). Here that did not take effect, so the game's own body ran on a panel that has none of its fields and failed every frame, and the mod's refresh never ran. The same is done here with a prefix.
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
                 var modPanel = asm.GetType("TransportLinesManager.WorldInfoPanels.UVMPublicTransportWorldInfoPanel", false);
                 var modUpdate = modPanel == null ? null : modPanel.GetMethod("UpdateBindings", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 if (modUpdate == null) continue;
-                modUpdateBindings = modUpdate;
-                new HarmonyLib.Harmony("CSLScenarioTLM").Patch(typeof(PublicTransportWorldInfoPanel).GetMethod("UpdateBindings", All | BindingFlags.DeclaredOnly), prefix: new HarmonyLib.HarmonyMethod(typeof(Scenario).GetMethod("ModUpdateBindings", BindingFlags.Static | BindingFlags.NonPublic)));
-                Log("UpdateBindings of the mod used for the line panel");
                 // The options a modder wants to see at work are switched on (they are off in a new setup): the line number in an auto name, and the separate weekend profile when Real Time is also loaded.
                 try
                 {
