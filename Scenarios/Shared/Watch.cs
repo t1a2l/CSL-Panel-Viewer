@@ -6,7 +6,8 @@ using UnityEngine;
 
 namespace CSLScenario
 {
-    /// <summary>For tests with a real mouse, on when the environment variable CSLWATCH is set: logs what the mouse is over, what has the keyboard, and the keys that are pressed.</summary>
+    /// <summary>For tests with a real mouse, on when the environment variable CSLWATCH is set: logs what the mouse is over, what has the keyboard,
+    /// and the keys that are pressed.</summary>
     public class Watch : MonoBehaviour
     {
         string last;
@@ -40,7 +41,7 @@ namespace CSLScenario
                 + " tool " + toolName + " modal " + UIView.ModalInputCount() + " cursor " + Cursor.visible;
         }
 
-        /// The component and up to three that it is in.
+        /// <summary>The component and up to three that it is in.</summary>
         static string PathOf(UIComponent component)
         {
             var names = new List<string>();

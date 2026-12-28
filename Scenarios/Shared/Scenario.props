@@ -11,12 +11,35 @@
     <Harmony Condition="!Exists('$(Harmony)')">$(MSBuildThisFileDirectory)..\..\Assets\Plugins\Harmony\CitiesHarmony.Harmony.dll</Harmony>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Atlases.cs" Link="Atlases.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)CityValues.cs" Link="CityValues.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ColorBars.cs" Link="ColorBars.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ColorPickers.cs" Link="ColorPickers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Fake.cs" Link="Fake.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Samples.cs" Link="Samples.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Extras.cs" Link="Extras.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Watch.cs" Link="Watch.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)GameManagers.cs" Link="GameManagers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)GamePatches.cs" Link="GamePatches.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)GameScreen.cs" Link="GameScreen.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Overlays.cs" Link="Overlays.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)PanelContents.cs" Link="PanelContents.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)PanelLibrary.cs" Link="PanelLibrary.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)PanelPatches.cs" Link="PanelPatches.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)PanelStart.cs" Link="PanelStart.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)PanelTests.cs" Link="PanelTests.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Patcher.cs" Link="Patcher.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Roads.cs" Link="Roads.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleAreas.cs" Link="SampleAreas.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleCampus.cs" Link="SampleCampus.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleDistricts.cs" Link="SampleDistricts.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleMakers.cs" Link="SampleMakers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleRaces.cs" Link="SampleRaces.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleRoads.cs" Link="SampleRoads.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Samples.cs" Link="Samples.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SampleStatistics.cs" Link="SampleStatistics.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StayOpen.cs" Link="StayOpen.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ToolSteps.cs" Link="ToolSteps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)VariantMakers.cs" Link="VariantMakers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Variants.cs" Link="Variants.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Watch.cs" Link="Watch.cs" />
     <Reference Include="Assembly-CSharp"><HintPath>$(Managed)\Assembly-CSharp.dll</HintPath><Private>False</Private></Reference>
     <Reference Include="ColossalManaged"><HintPath>$(Managed)\ColossalManaged.dll</HintPath><Private>False</Private></Reference>
     <Reference Include="ICities"><HintPath>$(Managed)\ICities.dll</HintPath><Private>False</Private></Reference>
