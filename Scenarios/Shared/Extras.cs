@@ -59,7 +59,6 @@ namespace CSLScenario
             if (view != null && view.defaultAtlas != null && !object.ReferenceEquals(view.defaultAtlas, __result) && view.defaultAtlas.count >= __result.count) __result = view.defaultAtlas;
         }
 
-        /// WorldInfoPanel.UpdateBindings (pin and routes buttons) fails every frame here on states the game buttons have. A mod that adds its own update after it (Transport Lines Manager does) then never got to run. The failure is dropped.
         // An atlas that a mod makes while it runs is kept by nothing that Unity counts, so the clean-up of unused assets removes it and the buttons that use it are blank.
         static void KeepAtlas(UITextureAtlas __instance)
         {
@@ -72,8 +71,6 @@ namespace CSLScenario
             }
             catch (Exception) { }
         }
-
-        static Exception QuietBase(Exception __exception) { return __exception is NullReferenceException ? null : __exception; }
 
         /// The managers here are switched off (they expect a loaded city), and a switched-off object cannot run a coroutine. Mods start theirs on the simulation manager (Transport Lines Manager refreshes its line map that way), so the refresh never ran. Those coroutines now run on an active helper object.
         class CoroutineHost : MonoBehaviour { }
@@ -471,10 +468,12 @@ namespace CSLScenario
             Patch(typeof(Building).GetProperty("Info", All).GetGetMethod(true), null, "NoEmptyInfo");
             Patch(typeof(UIColorPicker).GetProperty("containsFocus", All).GetGetMethod(true), null, "PickerHasFocus");
             if (Environment.GetEnvironmentVariable("NOCO") == null) Patch(typeof(MonoBehaviour).GetMethod("StartCoroutine", new Type[] { typeof(System.Collections.IEnumerator) }), "RunOnHost");
-            // closing every game panel first (mods do this before opening their own) fails on the panels that are not there
             try { new HarmonyLib.Harmony("CSLScenarioBase").Patch(typeof(UITextureAtlas).GetMethod("AddSprite", All | BindingFlags.DeclaredOnly), postfix: new HarmonyLib.HarmonyMethod(typeof(Extras).GetMethod("KeepAtlas", All))); } catch (Exception) { }
-            try { new HarmonyLib.Harmony("CSLScenarioBase").Patch(typeof(ToolsModifierControl).GetMethod("CloseEverything", All | BindingFlags.DeclaredOnly), finalizer: new HarmonyLib.HarmonyMethod(typeof(Extras).GetMethod("QuietBase", All))); } catch (Exception) { }
-            try { new HarmonyLib.Harmony("CSLScenarioBase").Patch(typeof(WorldInfoPanel).GetMethod("UpdateBindings", All | BindingFlags.DeclaredOnly), finalizer: new HarmonyLib.HarmonyMethod(typeof(Extras).GetMethod("QuietBase", All))); } catch (Exception e) { Fake.Log("base not quiet: " + e.Message); }
+            // Mods close every window of the game before they open their own. That starts with the economy and policies windows, which are only
+            // empty stand-ins here and fail when they are closed. No other window is open and the panel stays, so there is nothing to close.
+            // Last in the row, so that a mod's own patches of this still run, and their errors are seen.
+            var closeEverything = new HarmonyLib.HarmonyMethod(typeof(Fake).GetMethod("Skip", All)) { priority = HarmonyLib.Priority.Last };
+            new HarmonyLib.Harmony("CSLScenario").Patch(typeof(ToolsModifierControl).GetMethod("CloseEverything", All | BindingFlags.DeclaredOnly), closeEverything);
             foreach (var type in typeof(UIComponent).Assembly.GetTypes())
                 if (typeof(UIComponent).IsAssignableFrom(type))
                 {
