@@ -41,7 +41,8 @@ namespace CSLScenario
 
         static void AddStart(ushort id, string name)
         {
-            Samples.Building<RaceStartBuildingAI>(id, name, ItemClass.Service.Monument, ai => ai.m_supportEvents = EventManager.EventType.MotorRace, "Race Start 01");
+            Action<RaceStartBuildingAI> setup = ai => ai.m_supportEvents = EventManager.EventType.MotorRace;
+            Samples.Building(id, name, ItemClass.Service.Monument, setup, "Race Start 01");
         }
 
         static void MakePlannedRaces()

@@ -10,8 +10,9 @@ namespace CSLScenario
     public static partial class Samples
     {
         // Buildings
-        public const ushort House = 1, Service = 2, Warehouse = 3, Factory = 4, Shelter = 5, Monument = 6, Stadium = 7, Hotel = 8, StockExchange = 9, Office = 10;
-        public const ushort Festival = 11, MediaTower = 12, SportsArena = 13, Gate = 14, Airline = 15, CargoPoint = 2000, GarbagePoint = 2001, RaceStart = 2002;
+        public const ushort House = 1, Service = 2, Warehouse = 3, Factory = 4, Shelter = 5, Monument = 6, Stadium = 7;
+        public const ushort Hotel = 8, StockExchange = 9, Office = 10, Festival = 11;
+        public const ushort MediaTower = 12, SportsArena = 13, Gate = 14, Airline = 15, CargoPoint = 2000, GarbagePoint = 2001, RaceStart = 2002;
         // Citizens, and the people and animals that walk around
         public const uint Resident = 100, Tourist = 101;
         public const ushort ResidentWalker = 1, TouristWalker = 2, Animal = 3, ServicePerson = 4, Racer = 5;

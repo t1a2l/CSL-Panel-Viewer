@@ -31,7 +31,8 @@ namespace CSLScenario
             p.m_dynamicVarsityAttractivenessModifier = 25;
             p.m_isMainCampus = true;
             p.m_academicWorksData = new AcademicWorksData { m_worksType1 = 5, m_worksType2 = 3, m_worksType3 = 2, m_worksCount = 10 };
-            Samples.Building<MainCampusBuildingAI>(Administration, "Administration Building", ItemClass.Service.PlayerEducation, null, "University Administration 01");
+            Samples.Building<MainCampusBuildingAI>(Administration, "Administration Building", ItemClass.Service.PlayerEducation,
+                asset: "University Administration 01");
             p.m_mainGate = Administration;
             p.m_awayMatchesDone = new bool[5];
             Report(ref p.m_currentYearReportData, 3);
